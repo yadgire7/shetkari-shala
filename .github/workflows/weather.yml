@@ -1,18 +1,21 @@
 # Every 4 hours (or by hand from the Actions tab): fetch the forecast for every
-# taluka from Open-Meteo, check it, build the site and publish it to
-# havaman.shetkarishala.com. If fewer than 90% of talukas get a forecast, the
-# run fails before publishing, so the last good site stays up.
+# taluka from Open-Meteo, check it, build the site and keep it as an artifact.
+# Publishing to havaman.shetkarishala.com is not set up yet (see README.md,
+# "Going live"). If fewer than 90% of talukas get a forecast, the run fails
+# before the upload.
+#
+# Scheduled runs are skipped until the repository variable SCHEDULES_ON is
+# "true"; until then the old havaman repo does this work.
 #
 # Security: no secrets are used at all; no pull_request trigger; the build job
-# has a read-only token, only the deploy job may publish Pages; every action is
-# pinned to a full commit SHA. If a run fails, GitHub's own failure email tells
-# the admin.
+# has a read-only token; every action is pinned to a full commit SHA. If a run
+# fails, GitHub's own failure email tells the admin.
 name: Weather
 
 on:
   schedule:
     # 00:00, 04:00 ... 20:00 UTC = 05:30, 09:30, 13:30, 17:30, 21:30, 01:30 IST.
-    # tests/test_repo.py fails if this stops matching config.yaml.
+    # apps/havaman/tests/test_repo.py fails if this stops matching config.yaml.
     - cron: "0 0-23/4 * * *"
   workflow_dispatch:
 
@@ -25,8 +28,12 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || vars.SCHEDULES_ON == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/havaman
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -42,18 +49,4 @@ jobs:
       - name: Upload the pages
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with:
-          path: site
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
+          path: apps/havaman/site

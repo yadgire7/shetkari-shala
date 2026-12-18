@@ -1,11 +1,15 @@
 # The pipeline on GitHub: check the prices, build the pages, email the admin,
-# save the snapshot, publish the pages. Runs on a schedule, or by hand from
+# save the snapshot, keep the pages as an artifact. Publishing is not set up
+# yet (see README.md, "Going live"). Runs on a schedule, or by hand from
 # the Actions tab (only people with write access, i.e. the admin, can do that).
 #
 # data.gov.in refuses connections from GitHub's servers (outside India), so a
 # machine in India (for now the admin's Mac, scripts/fetcher.sh) fetches the
 # prices 15 minutes earlier and pushes them to the `data` branch. This run
 # reads that file; if it is old or missing, the email says so.
+#
+# Scheduled runs are skipped until the repository variable SCHEDULES_ON is
+# "true", so this repo and the old mandi-prices repo never both send emails.
 #
 # Security:
 # - No pull_request triggers: code from a pull request never runs here and
@@ -19,7 +23,7 @@ name: Mandi prices
 on:
   schedule:
     # 00:30, 06:30, 12:30, 18:30 UTC = 06:00, 12:00, 18:00, 00:00 IST.
-    # tests/test_pipeline.py fails if this stops matching config.yaml.
+    # apps/mandi-prices/tests/test_pipeline.py fails if this stops matching config.yaml.
     - cron: "30 0-23/6 * * *"
   workflow_dispatch:
     inputs:
@@ -40,12 +44,14 @@ concurrency:
 
 jobs:
   run:
+    if: github.event_name == 'workflow_dispatch' || vars.SCHEDULES_ON == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: write  # used only by "Save the snapshot"
-    outputs:
-      site: ${{ steps.pipeline.outputs.site }}
+    defaults:
+      run:
+        working-directory: apps/mandi-prices
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -121,7 +127,7 @@ jobs:
           if [ -f site/index.html ]; then echo "site=yes" >> "$GITHUB_OUTPUT"; fi
 
       - name: Save the snapshot
-        if: hashFiles('state/prices.json') != ''
+        if: hashFiles('apps/mandi-prices/state/prices.json') != ''
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -146,7 +152,7 @@ jobs:
         if: steps.pipeline.outputs.site == 'yes'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
         with:
-          path: site
+          path: apps/mandi-prices/site
 
       - name: Mark the run failed if the pipeline failed
         if: steps.pipeline.outputs.code != '0'
@@ -155,19 +161,3 @@ jobs:
         run: |
           echo "::error::The pipeline exited with code $CODE. The run email says why; if no email came, read the 'Run the pipeline' step above."
           exit 1
-
-  deploy:
-    needs: run
-    # Publish whenever pages were built, even if sending the email failed.
-    if: ${{ !cancelled() && needs.run.outputs.site == 'yes' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1

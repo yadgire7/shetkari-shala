@@ -7,6 +7,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parents[1]  # the monorepo: workflows live at its root
 sys.path.insert(0, str(ROOT))
 
 from havaman.config import ConfigError, load_config, validate_config  # noqa: E402
@@ -31,7 +32,8 @@ class ConfigTests(unittest.TestCase):
 
 
 class WorkflowTests(unittest.TestCase):
-    FLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+    # Only the workflows this app uses: the price workflows do need secrets.
+    FLOWS = [REPO / ".github" / "workflows" / name for name in ("weather.yml", "tests.yml")]
 
     @staticmethod
     def triggers(flow):
@@ -44,7 +46,7 @@ class WorkflowTests(unittest.TestCase):
             with self.subTest(path.name):
                 self.assertNotIn("pull_request_target", self.triggers(flow))
                 self.assertIn("permissions", flow, "set token permissions explicitly")
-                self.assertNotIn("secrets.", path.read_text(encoding="utf-8"), "this repo uses no secrets")
+                self.assertNotIn("secrets.", path.read_text(encoding="utf-8"), "this app uses no secrets")
                 for job in flow["jobs"].values():
                     for step in job["steps"]:
                         if "uses" in step:
@@ -58,7 +60,7 @@ class WorkflowTests(unittest.TestCase):
     def test_schedule_matches_config(self):
         import datetime as dt
         from havaman.config import IST
-        flow = yaml.safe_load((ROOT / ".github/workflows/weather.yml").read_text(encoding="utf-8"))
+        flow = yaml.safe_load((REPO / ".github/workflows/weather.yml").read_text(encoding="utf-8"))
         got = set()
         for entry in self.triggers(flow)["schedule"]:
             minute, hour = entry["cron"].split()[:2]

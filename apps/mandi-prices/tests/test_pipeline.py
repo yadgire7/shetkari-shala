@@ -15,6 +15,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parents[1]  # the monorepo: workflows live at its root
 sys.path.insert(0, str(ROOT))
 
 import fetch_mandi_prices  # noqa: E402
@@ -775,7 +776,7 @@ class WorkflowTests(unittest.TestCase):
     @staticmethod
     def load(name):
         import yaml
-        return yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))
+        return yaml.safe_load((REPO / ".github" / "workflows" / name).read_text(encoding="utf-8"))
 
     @staticmethod
     def triggers(flow):
@@ -805,7 +806,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(got, expected, "prices.yml cron no longer matches schedule in config.yaml")
 
     def test_workflows_follow_the_security_rules(self):
-        for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        for path in sorted((REPO / ".github" / "workflows").glob("*.yml")):
             flow = self.load(path.name)
             with self.subTest(path.name):
                 self.assertNotIn("pull_request_target", self.triggers(flow))
@@ -821,7 +822,7 @@ class WorkflowTests(unittest.TestCase):
                         self.assertNotRegex(step.get("run", ""), r"\$\{\{")
 
     def test_secrets_never_reach_pull_requests(self):
-        for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        for path in sorted((REPO / ".github" / "workflows").glob("*.yml")):
             if "secrets." in path.read_text(encoding="utf-8"):
                 with self.subTest(path.name):
                     self.assertLessEqual(set(self.triggers(self.load(path.name))),

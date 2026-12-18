@@ -1,5 +1,6 @@
-# Runs the tests on every pull request and on main. No secrets, read-only
-# token, no network needed.
+# Runs every app's tests on every pull request and on main. No secrets, read-only
+# token, no network needed. (Never use pull_request_target here: it would run
+# a stranger's code with this repository's permissions.)
 name: Tests
 
 on:
@@ -14,6 +15,13 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [mandi-prices, havaman]
+    defaults:
+      run:
+        working-directory: apps/${{ matrix.app }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
