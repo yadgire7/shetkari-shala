@@ -84,6 +84,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: "false"
+        # wrangler prints the account's email on errors, and these logs are public.
+        shell: bash  # with pipefail, so a failure still fails the step
         run: |
           cp 404.html _headers site/
-          npx --no-install wrangler pages deploy site --project-name shetkari-havaman --branch main
+          npx --no-install wrangler pages deploy site --project-name shetkari-havaman --branch main 2>&1 | sed -E 's/[^[:space:]]+@[^[:space:]]+/<email>/g'

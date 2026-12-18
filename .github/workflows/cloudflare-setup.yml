@@ -35,4 +35,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: "false"
           PROJECT: ${{ matrix.project }}
-        run: npx --no-install wrangler pages project create "$PROJECT" --production-branch main
+        # wrangler prints the account's email on errors, and these logs are public.
+        shell: bash  # with pipefail, so a failure still fails the step
+        run: |
+          npx --no-install wrangler pages project create "$PROJECT" --production-branch main 2>&1 | sed -E 's/[^[:space:]]+@[^[:space:]]+/<email>/g'
