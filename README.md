@@ -7,13 +7,13 @@ YouTube channel, in one repository.
 | --- | --- | --- |
 | [`apps/mandi-prices`](apps/mandi-prices/README.md) | Daily mandi prices as Marathi pages and a WhatsApp post | bajarbhav.shetkarishala.com |
 | [`apps/havaman`](apps/havaman/README.md) | Weather for every Maharashtra taluka, and the alerts used in the price post | havaman.shetkarishala.com |
-| [`apps/website`](apps/website/README.md) | The channel's landing page: one scroll from seed to harvest | www.shetkarishala.com (not live yet) |
+| [`apps/website`](apps/website/README.md) | The channel's landing page: one scroll from seed to harvest | www.shetkarishala.com |
 
-**Status: not live yet.** The two sites, the schedules and the emails still run
-from the old repositories, `yadgire7/mandi-prices` and `yadgire7/havaman`. Until
-the steps below are done, make urgent fixes there and copy them here. The app
-READMEs were imported as they were, so their setup steps and `-R yadgire7/...`
-commands describe the old repositories.
+**Status: live since 18 Dec 2026.** All three sites are published from this
+repository. A few leftovers of the move from the old repositories,
+`yadgire7/mandi-prices` and `yadgire7/havaman`, are listed under "Finishing the
+move". The app READMEs were imported as they were, so their setup steps and
+`-R yadgire7/...` commands still describe the old repositories.
 
 ## Working on an app
 
@@ -63,33 +63,18 @@ temporary address. The other way round, the site fails with error 522. The
 main domain and its DNS stay at GoDaddy.
 
 The landing page lives at `www`, because Cloudflare accepts the bare
-`shetkarishala.com` only if it also runs the domain's DNS. To put it live:
+`shetkarishala.com` only if it also runs the domain's DNS. GoDaddy forwards the
+bare domain to `www` (permanent, 301). Merging a change to the page does not
+publish it: run the "Website" workflow.
 
-1. Run "Cloudflare setup" for `shetkari-website`, then run "Website". Check
-   the temporary address. Later changes also need a "Website" run: merging does
-   not publish.
-2. In Cloudflare, add `www.shetkarishala.com` to the project (Custom domains).
-3. In GoDaddy, change the `www` CNAME to the temporary address.
-4. In GoDaddy, forward `shetkarishala.com` to `https://www.shetkarishala.com`
-   (permanent, 301). This replaces the parking page.
+## Finishing the move
 
-## Going live
+Scheduled runs happen only while the repository variable `SCHEDULES_ON` is
+`true`. It has been since 18 Dec 2026. The admin's Mac sends its backup copy of
+the prices here too. Still to do:
 
-Scheduled runs are skipped until the repository variable `SCHEDULES_ON` is
-`true`, so pushing this repository cannot send a second set of emails. Runs
-started by hand are not skipped.
-
-1. ~~Create the GitHub repository and push `main`.~~ Done 18 Dec 2026.
-2. Connect Cloudflare Pages (see "Hosting"), run "Weather" by hand and check
-   the temporary address. The price pages can be checked after steps 3 and 4.
-3. Add the seven secrets listed in `apps/mandi-prices/.env.example` and the
-   `SHADOW` variable.
-4. Copy the latest `state` branch from the old `mandi-prices` repository.
-   Without it, the first run treats every price as new.
-5. Turn off the "Mandi prices" and "Weather" workflows in the old repositories,
-   set `SCHEDULES_ON` to `true`, then switch the domains (see "Hosting").
-6. On the Mac, copy `.env` into `apps/mandi-prices/` and run
-   `scripts/fetcher.sh install` there. It replaces the old schedule.
-7. Update the old repository names in the app READMEs,
+1. Turn off the "Weather" workflow in the old `havaman` repository. It still runs
+   every 4 hours. ("Mandi prices" in the old repository is already off.)
+2. Update the old repository names in the app READMEs,
    `apps/mandi-prices/scripts/check_setup.sh` and
    `apps/mandi-prices/mandi/mirror.py`, then archive the old repositories.
