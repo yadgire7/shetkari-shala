@@ -35,7 +35,7 @@ Scheduled runs are skipped until the repository variable `SCHEDULES_ON` is
 `true`, so pushing this repository cannot send a second set of emails. Runs
 started by hand are not skipped.
 
-1. Create the GitHub repository and push `main`.
+1. ~~Create the GitHub repository and push `main`.~~ Done 18 Dec 2026.
 2. Set up hosting. GitHub Pages serves one site per repository and this one has
    two, so `prices.yml` and `weather.yml` build the pages and keep them as an
    artifact but do not publish them. Add a publish step to each, and test on
