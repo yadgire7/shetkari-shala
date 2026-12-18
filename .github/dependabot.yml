@@ -1,4 +1,4 @@
-# Weekly pull requests for new versions of the pinned actions and PyYAML.
+# Weekly pull requests for new versions of the pinned actions, PyYAML and wrangler.
 # The admin reviews and merges them; nothing updates by itself.
 version: 2
 updates:
@@ -10,5 +10,9 @@ updates:
     directories:
       - /apps/mandi-prices
       - /apps/havaman
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /hosting
     schedule:
       interval: weekly

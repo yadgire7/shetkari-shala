@@ -1,16 +1,15 @@
 # App: apps/havaman
 # Every 4 hours (or by hand from the Actions tab): fetch the forecast for every
-# taluka from Open-Meteo, check it, build the site and keep it as an artifact.
-# Publishing to havaman.shetkarishala.com is not set up yet (see README.md,
-# "Going live"). If fewer than 90% of talukas get a forecast, the run fails
-# before the upload.
+# taluka from Open-Meteo, check it, build the site and publish it to
+# havaman.shetkarishala.com. If fewer than 90% of talukas get a forecast, the
+# run fails before publishing, so the last good site stays up.
 #
 # Scheduled runs are skipped until the repository variable SCHEDULES_ON is
 # "true"; until then the old havaman repo does this work.
 #
-# Security: no secrets are used at all; no pull_request trigger; the build job
-# has a read-only token; every action is pinned to a full commit SHA. If a run
-# fails, GitHub's own failure email tells the admin.
+# Security: the only secret is the Cloudflare token, which only the publish job
+# sees; no pull_request trigger; a read-only token; every action is pinned to a
+# full commit SHA. If a run fails, GitHub's own failure email tells the admin.
 name: Weather
 
 on:
@@ -48,6 +47,43 @@ jobs:
       - name: Build the site
         run: python build_site.py
       - name: Upload the pages
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
+          name: site
           path: apps/havaman/site
+          if-no-files-found: error
+          retention-days: 7
+
+  # Sends the pages to Cloudflare Pages (havaman.shetkarishala.com).
+  # Skipped until the repository variable CLOUDFLARE_ACCOUNT_ID is set. A job
+  # of its own, so the upload tool never runs beside the other steps' secrets.
+  publish:
+    needs: build
+    if: vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: hosting
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "24"
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: site
+          path: hosting/site
+      - name: Publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          cp 404.html _headers site/
+          npx --no-install wrangler pages deploy site --project-name shetkari-havaman --branch main

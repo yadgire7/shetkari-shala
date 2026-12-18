@@ -1,7 +1,6 @@
 # App: apps/mandi-prices
 # The pipeline on GitHub: check the prices, build the pages, email the admin,
-# save the snapshot, keep the pages as an artifact. Publishing is not set up
-# yet (see README.md, "Going live"). Runs on a schedule, or by hand from
+# save the snapshot, publish the pages. Runs on a schedule, or by hand from
 # the Actions tab (only people with write access, i.e. the admin, can do that).
 #
 # data.gov.in refuses connections from GitHub's servers (outside India), so a
@@ -50,6 +49,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write  # used only by "Save the snapshot"
+    outputs:
+      site: ${{ steps.pipeline.outputs.site }}
     defaults:
       run:
         working-directory: apps/mandi-prices
@@ -151,9 +152,12 @@ jobs:
 
       - name: Upload the pages
         if: steps.pipeline.outputs.site == 'yes'
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
+          name: site
           path: apps/mandi-prices/site
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Mark the run failed if the pipeline failed
         if: steps.pipeline.outputs.code != '0'
@@ -162,3 +166,38 @@ jobs:
         run: |
           echo "::error::The pipeline exited with code $CODE. The run email says why; if no email came, read the 'Run the pipeline' step above."
           exit 1
+
+  # Sends the pages to Cloudflare Pages (bajarbhav.shetkarishala.com).
+  # Runs whenever pages were built, even if sending the email failed.
+  # Skipped until the repository variable CLOUDFLARE_ACCOUNT_ID is set. A job
+  # of its own, so the upload tool never runs beside the other steps' secrets.
+  publish:
+    needs: run
+    if: ${{ !cancelled() && needs.run.outputs.site == 'yes' && vars.CLOUDFLARE_ACCOUNT_ID != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: hosting
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "24"
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: site
+          path: hosting/site
+      - name: Publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          cp 404.html _headers site/
+          npx --no-install wrangler pages deploy site --project-name shetkari-bajarbhav --branch main
