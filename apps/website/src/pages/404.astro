@@ -1,0 +1,13 @@
+---
+// Without this page, Cloudflare answers every wrong address with the home page.
+import { missing } from '../content';
+import Base from '../layouts/Base.astro';
+---
+
+<Base title={missing.title}>
+  <main class="grid min-h-svh place-content-center justify-items-center gap-6 bg-night px-5 text-center text-cream">
+    <img src="/logo.webp" width="96" height="96" alt="" class="rounded-full" />
+    <h1 class="text-[clamp(2rem,8vw,4rem)]">{missing.title}</h1>
+    <a href="/" class="flex min-h-12 items-center rounded-full bg-marigold px-6 text-xl text-night">{missing.home}</a>
+  </main>
+</Base>

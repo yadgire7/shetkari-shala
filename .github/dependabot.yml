@@ -1,4 +1,5 @@
-# Weekly pull requests for new versions of the pinned actions, PyYAML and wrangler.
+# Weekly pull requests for new versions of the pinned actions, PyYAML, wrangler
+# and the landing page's packages.
 # The admin reviews and merges them; nothing updates by itself.
 version: 2
 updates:
@@ -13,6 +14,8 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: npm
-    directory: /hosting
+    directories:
+      - /hosting
+      - /apps/website
     schedule:
       interval: weekly

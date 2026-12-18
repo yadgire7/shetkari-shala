@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- The picture shown when the page is shared. Made into public/og.jpg by make-og.sh. -->
+<html lang="mr">
+  <meta charset="utf-8" />
+  <style>
+    @font-face { font-family: Head; src: url(../node_modules/@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-900-normal.woff2); }
+    @font-face { font-family: Body; src: url(../node_modules/@fontsource/hind/files/hind-devanagari-500-normal.woff2); }
+    * { margin: 0; }
+    body { position: relative; width: 1200px; height: 630px; overflow: hidden; color: #0b1f12; }
+    .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+    .haze { position: absolute; inset: 0; background: linear-gradient(to right, #fbeedd 8%, rgb(251 238 221 / 0.82) 36%, transparent 60%); }
+    .words { position: absolute; left: 64px; top: 0; height: 100%; display: flex; flex-direction: column; justify-content: center; }
+    .brand { display: flex; align-items: center; gap: 18px; font: 900 34px Head; }
+    h1 { margin: 34px 0 18px; font: 900 68px/1.24 Head; }
+    p { width: 470px; font: 500 31px/1.4 Body; }
+  </style>
+  <body>
+    <img class="photo" src="../public/media/a7-still.jpg" />
+    <div class="haze"></div>
+    <div class="words">
+      <div class="brand"><img src="../public/logo.webp" width="84" height="84" />शेतकरी शाळा</div>
+      <h1>शेतकऱ्याची शाळा,<br />शेतातच.</h1>
+      <p>रोज एक मराठी व्हिडिओ.</p>
+    </div>
+  </body>
+</html>

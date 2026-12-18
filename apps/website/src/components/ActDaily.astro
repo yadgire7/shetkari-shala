@@ -1,0 +1,88 @@
+---
+import { daily, links } from '../content';
+import { districts } from '../districts';
+import SceneMedia from './SceneMedia.astro';
+
+const { prices, weather, video } = daily;
+---
+
+{/* The picture sticks; the cards scroll over it and stack. All CSS, so no script is needed. */}
+<section id="daily" class="scene" aria-label={daily.label}>
+  <div class="stage bg-night">
+    <div class="layer">
+      <SceneMedia name="a6" focus="60% 40%" still class="top-16! bottom-[40%]! wide:bottom-0!" />
+    </div>
+    <div class="layer scrim bg-linear-to-b from-night from-[4rem] to-transparent to-[11rem]"></div>
+    <div class="layer scrim bg-linear-to-t from-night from-41% to-transparent to-66% wide:from-0% wide:to-25%"></div>
+    <div class="layer scrim hidden bg-linear-to-r from-night/90 via-night/60 via-42% to-transparent to-62% wide:block"></div>
+  </div>
+
+  <div class="daily-in mx-auto max-w-6xl px-5 text-cream sm:px-10">
+    <div class="daily-head wide:max-w-[32rem]">
+      <h2>{daily.headline}</h2>
+      <p class="picker">
+        <label for="district">{daily.picker}</label>
+        <select id="district" autocomplete="off">
+          {districts.map(({ slug, name }) => <option value={slug} selected={slug === daily.district}>{name}</option>)}
+        </select>
+      </p>
+      <p class="sr-only" role="status" data-daily-status></p>
+    </div>
+
+    <article class="daily-card" style="--i:0" data-feed="prices">
+      <h3 class="bg-marigold text-night">{prices.title}<span data-place></span></h3>
+      <div class="daily-body">
+        <p data-fallback>{prices.text}</p>
+        <div data-live hidden>
+          <p class="text-lg" data-market></p>
+          <table>
+            <caption>{prices.unit}</caption>
+            <tbody data-rows></tbody>
+          </table>
+        </div>
+        <p class="daily-note" data-note hidden><span data-updated></span> {prices.source}</p>
+      </div>
+      <a href={links.prices}>{prices.link}</a>
+    </article>
+
+    <article class="daily-card" style="--i:1" data-feed="weather">
+      <h3 class="bg-field text-cream">{weather.title}<span data-place></span></h3>
+      <div class="daily-body">
+        <p data-fallback>{weather.text}</p>
+        <div data-live hidden>
+          <p class="flex items-center gap-4">
+            <span class="text-6xl leading-none" aria-hidden="true" data-icon></span>
+            <span>
+              <span class="block font-display text-4xl leading-tight font-black" data-temps></span>
+              <span class="block text-base"><span data-today></span> {weather.unit}, <span data-taluka></span></span>
+            </span>
+          </p>
+          <p class="mt-4" data-alerts></p>
+        </div>
+        <p class="daily-note" data-note hidden>
+          <span data-updated></span> {weather.source} <a href="https://open-meteo.com/">Open-Meteo.com</a>
+        </p>
+      </div>
+      <a href={links.weather}>{weather.link}</a>
+    </article>
+
+    <article class="daily-card" style="--i:2">
+      <h3 class="bg-soil text-cream">{video.title}</h3>
+      <div class="daily-body">
+        <p>{video.text}</p>
+        <div class="daily-covers" aria-hidden="true">
+          {
+            video.covers.map((cover) => (
+              <picture>
+                <source srcset={`/topics/${cover}.avif`} type="image/avif" />
+                <img src={`/topics/${cover}.jpg`} width="560" height="315" alt="" loading="lazy" decoding="async" />
+              </picture>
+            ))
+          }
+        </div>
+      </div>
+      <a href={links.youtube}>{video.link}</a>
+    </article>
+    <div class="daily-rest"></div>
+  </div>
+</section>

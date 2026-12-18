@@ -1,0 +1,62 @@
+---
+import { ui } from '../content';
+import { WIDE } from '../wide';
+
+interface Props {
+  /** File name stem in /public/media, e.g. "a1". */
+  name: string;
+  /** Where the subject sits, so cropping on odd screens keeps it in view. */
+  focus?: string;
+  /** Phones: keep looping, or play once and rest on the last frame. */
+  loop?: boolean;
+  priority?: boolean;
+  /** Extra classes, e.g. to raise the picture on phones so text sits below it. */
+  class?: string;
+  /** Has its own picture for the still page (the last frame), as "<name>-still". */
+  still?: boolean;
+}
+const { name, focus = '50% 50%', loop = false, priority = false, still = false, class: extra } = Astro.props;
+// WIDE is a list of queries, so each one needs the reduced-motion half.
+const reduced = '(prefers-reduced-motion: reduce)';
+const wideReduced = WIDE.split(', ').map((query) => `${query} and ${reduced}`).join(', ');
+---
+
+<div class:list={["media", extra]} data-media={name} data-loop={loop ? '' : undefined} style={`--focus:${focus}`}>
+  <picture>
+    {
+      still && (
+        <>
+          <source media={wideReduced} srcset={`/media/${name}-still.avif`} type="image/avif" />
+          <source media={reduced} srcset={`/media/${name}-still-m.avif`} type="image/avif" />
+        </>
+      )
+    }
+    <source media={WIDE} srcset={`/media/${name}-poster.avif`} type="image/avif" />
+    <source media={WIDE} srcset={`/media/${name}-poster.jpg`} />
+    <source srcset={`/media/${name}-poster-m.avif`} type="image/avif" />
+    <img
+      src={`/media/${name}-poster-m.jpg`}
+      alt=""
+      style="object-position:var(--focus)"
+      loading={priority ? 'eager' : 'lazy'}
+      fetchpriority={priority ? 'high' : 'auto'}
+      decoding="async"
+    />
+  </picture>
+  <video
+    muted
+    playsinline
+    preload="none"
+    disablepictureinpicture
+    tabindex="-1"
+    aria-hidden="true"
+    style="object-position:var(--focus)"></video>
+</div>
+<button
+  type="button"
+  class="play absolute right-4 bottom-4 z-30 min-h-12 items-center gap-2 rounded-full bg-cream px-5 text-lg text-ink"
+  data-play={name}
+>
+  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13l11-6.5z" fill="currentColor"></path></svg>
+  {ui.play}
+</button>

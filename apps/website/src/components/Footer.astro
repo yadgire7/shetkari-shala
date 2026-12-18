@@ -1,0 +1,29 @@
+---
+import { footer, site } from '../content';
+---
+
+<footer class="relative isolate overflow-hidden bg-night text-cream">
+  <img src="/media/leaf.avif" alt="" width="1280" height="720" loading="lazy" decoding="async" class="absolute inset-0 -z-20 size-full object-cover" />
+  <div class="scrim absolute inset-0 -z-10 bg-night/70"></div>
+  <div class="mx-auto flex max-w-6xl flex-col gap-8 px-5 pt-14 pb-24 sm:px-10 wide:pb-14">
+    <div class="flex items-center gap-4">
+      <img src="/logo.webp" width="88" height="88" alt="" loading="lazy" decoding="async" class="size-20 flex-none rounded-full ring-1 ring-cream/40" />
+      <div>
+        <p class="font-display text-2xl leading-snug font-black">{site.name}</p>
+        <p class="text-lg leading-snug">{footer.mission}</p>
+      </div>
+    </div>
+    <nav aria-label={footer.nav}>
+      <ul class="flex flex-wrap gap-x-8 gap-y-1 text-lg">
+        {
+          footer.links.map(({ text, href }) => (
+            <li>
+              <a href={href} class="inline-flex min-h-12 items-center underline decoration-cream/40 decoration-2 underline-offset-8 hover:decoration-marigold">{text}</a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+    <p class="border-t border-cream/25 pt-6 text-lg text-balance">{footer.disclaimer}</p>
+  </div>
+</footer>
