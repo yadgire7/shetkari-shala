@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-18T11:15:59+05:30",
+  "updated_at": "2026-12-18T12:38:17+05:30",
   "last_post_date": "2026-12-18",
   "prices": [
     ["Ahilyanagar", "APMC Ahilyanagar", "Amla(Nelli Kai)", "Other", "Local", "2026-12-17", 2900, 3700, 4500],
@@ -179,6 +179,7 @@
     ["Beed", "APMC Majalgaon", "Soyabean", "Other", "Local", "2026-12-17", 5600, 7251, 7326],
     ["Beed", "APMC Majalgaon", "Wheat", "Other", "FAQ", "2026-12-17", 2621, 2900, 3301],
     ["Bhandara", "APMC Bhandara", "Rice", "1009 Kar", "Local", "2026-12-17", 6400, 6550, 6800],
+    ["Bhandara", "APMC Tumsar", "Paddy(Common)", "Other", "FAQ", "2026-12-17", 3400, 3525, 3650],
     ["Bhandara", "APMC Tumsar", "Paddy(Common)", "Other", "Non-FAQ", "2026-12-17", 2271, 2276, 2281],
     ["Bhandara", "APMC Tumsar", "Rice", "Other", "Local", "2026-12-17", 5640, 6100, 6600],
     ["Buldhana", "APMC Chikali", "Red gram/Arhar/Tur(whole)", "Other", "FAQ", "2026-12-17", 8800, 9062, 9325],
@@ -365,6 +366,7 @@
     ["Dhule", "APMC Sakri", "Wheat", "Other", "Non-FAQ", "2026-12-17", 2100, 2100, 2100],
     ["Gadchiroli", "APMC Armori", "Paddy(Common)", "Other", "FAQ", "2026-12-17", 2790, 3260, 3960],
     ["Gadchiroli", "APMC Chamorshi", "Paddy(Common)", "Other", "FAQ", "2026-12-17", 3674, 4005, 4366],
+    ["Gadchiroli", "Armori(Desaiganj)", "Paddy(Common)", "Other", "FAQ", "2026-12-17", 3550, 3845, 4071],
     ["Gadchiroli", "Armori(Desaiganj)", "Paddy(Common)", "Other", "Non-FAQ", "2026-12-17", 2125, 2260, 2289],
     ["Gondiya", "APMC Gondiya", "Paddy(Common)", "Other", "FAQ", "2026-12-17", 2582, 2671, 2766],
     ["Gondiya", "APMC Gondiya", "Paddy(Common)", "Other", "Non-FAQ", "2026-12-17", 2240, 2260, 2280],
