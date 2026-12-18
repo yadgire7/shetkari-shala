@@ -19,3 +19,7 @@ updates:
       - /apps/website
     schedule:
       interval: weekly
+    ignore:
+      # Astro's checker (@astrojs/check) supports TypeScript 5 and 6 only.
+      - dependency-name: typescript
+        versions: [">=7"]
