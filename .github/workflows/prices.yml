@@ -1,3 +1,4 @@
+# App: apps/mandi-prices
 # The pipeline on GitHub: check the prices, build the pages, email the admin,
 # save the snapshot, keep the pages as an artifact. Publishing is not set up
 # yet (see README.md, "Going live"). Runs on a schedule, or by hand from

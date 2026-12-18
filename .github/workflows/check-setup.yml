@@ -1,3 +1,4 @@
+# App: apps/mandi-prices
 # Checks the setup from GitHub's own servers: can they reach data.gov.in, is
 # the API key accepted, and do the mail secrets send a test email.
 # Started by hand only (Actions tab, or: gh workflow run check-setup.yml).

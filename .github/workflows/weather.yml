@@ -1,3 +1,4 @@
+# App: apps/havaman
 # Every 4 hours (or by hand from the Actions tab): fetch the forecast for every
 # taluka from Open-Meteo, check it, build the site and keep it as an artifact.
 # Publishing to havaman.shetkarishala.com is not set up yet (see README.md,
