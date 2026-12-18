@@ -1,0 +1,8 @@
+{
+  "name": "shetkari-shala-hosting",
+  "private": true,
+  "description": "Cloudflare's upload tool, pinned. Used only to publish the built sites.",
+  "dependencies": {
+    "wrangler": "4.173.1"
+  }
+}

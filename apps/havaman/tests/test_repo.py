@@ -1,5 +1,6 @@
 """Config checks, and the security rules every workflow must follow."""
 import copy
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -46,8 +47,10 @@ class WorkflowTests(unittest.TestCase):
             with self.subTest(path.name):
                 self.assertNotIn("pull_request_target", self.triggers(flow))
                 self.assertIn("permissions", flow, "set token permissions explicitly")
-                self.assertNotIn("secrets.", path.read_text(encoding="utf-8"), "this app uses no secrets")
-                for job in flow["jobs"].values():
+                for name, job in flow["jobs"].items():
+                    allowed = {"CLOUDFLARE_API_TOKEN"} if name == "publish" else set()
+                    self.assertLessEqual(set(re.findall(r"secrets\.(\w+)", str(job))), allowed,
+                                         "only the publish job may use a secret, and only the Cloudflare token")
                     for step in job["steps"]:
                         if "uses" in step:
                             self.assertRegex(step["uses"], r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$",

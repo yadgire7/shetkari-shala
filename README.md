@@ -29,6 +29,35 @@ Workflows live in `.github/workflows/` at the root, because GitHub only reads
 them there. To add an app, create `apps/<name>/`, add it to the list in
 `tests.yml` and, if it uses pip, to `dependabot.yml`.
 
+## Hosting
+
+The sites are published to Cloudflare Pages, because GitHub Pages serves only
+one site per repository. The `publish` job in each workflow uploads the built
+pages with the pinned tool in `hosting/`, and is skipped until Cloudflare is
+connected. `hosting/` also holds the not-found page (without it, Cloudflare
+answers every wrong address with the home page) and the rule that keeps the
+temporary addresses out of search results.
+
+| Site | Cloudflare project | Temporary address |
+| --- | --- | --- |
+| Prices | `shetkari-bajarbhav` | shetkari-bajarbhav.pages.dev |
+| Weather | `shetkari-havaman` | shetkari-havaman.pages.dev |
+
+To connect it, in this order:
+
+1. In the Cloudflare dashboard create an API token with one permission:
+   Account, Cloudflare Pages, Edit. Save it as the repository secret
+   `CLOUDFLARE_API_TOKEN`.
+2. Save the Cloudflare account ID as the repository variable
+   `CLOUDFLARE_ACCOUNT_ID`. This switches the publish jobs on.
+3. Run the "Cloudflare setup" workflow once. It creates both projects. If a
+   temporary address is taken, Cloudflare adds a suffix to it.
+
+To move a domain, once its temporary address looks right: first add the domain
+to the project (Custom domains), then point its CNAME in GoDaddy at the
+temporary address. The other way round, the site fails with error 522. The
+main domain and its DNS stay at GoDaddy.
+
 ## Going live
 
 Scheduled runs are skipped until the repository variable `SCHEDULES_ON` is
@@ -36,16 +65,14 @@ Scheduled runs are skipped until the repository variable `SCHEDULES_ON` is
 started by hand are not skipped.
 
 1. ~~Create the GitHub repository and push `main`.~~ Done 18 Dec 2026.
-2. Set up hosting. GitHub Pages serves one site per repository and this one has
-   two, so `prices.yml` and `weather.yml` build the pages and keep them as an
-   artifact but do not publish them. Add a publish step to each, and test on
-   temporary addresses.
+2. Connect Cloudflare Pages (see "Hosting"), run "Weather" by hand and check
+   the temporary address. The price pages can be checked after steps 3 and 4.
 3. Add the seven secrets listed in `apps/mandi-prices/.env.example` and the
    `SHADOW` variable.
 4. Copy the latest `state` branch from the old `mandi-prices` repository.
    Without it, the first run treats every price as new.
 5. Turn off the "Mandi prices" and "Weather" workflows in the old repositories,
-   set `SCHEDULES_ON` to `true`, then switch the DNS records.
+   set `SCHEDULES_ON` to `true`, then switch the domains (see "Hosting").
 6. On the Mac, copy `.env` into `apps/mandi-prices/` and run
    `scripts/fetcher.sh install` there. It replaces the old schedule.
 7. Update the old repository names in the app READMEs,
