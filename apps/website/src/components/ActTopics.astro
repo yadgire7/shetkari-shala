@@ -1,0 +1,41 @@
+---
+import { topics } from '../content';
+import SceneMedia from './SceneMedia.astro';
+---
+
+<section id="topics" class="scene" aria-label={topics.label}>
+  <div class="stage flex flex-col justify-end bg-night text-cream">
+    {/* Starts below the mini-nav, which would otherwise cover the farmer's head. */}
+    <div class="layer">
+      <SceneMedia name="a4" focus="50% 30%" class="top-16! bottom-[42%]! wide:bottom-0!" />
+    </div>
+    <div class="layer scrim bg-linear-to-b from-night from-[4rem] to-transparent to-[11rem]"></div>
+    <div class="layer scrim bg-linear-to-t from-night from-43% to-transparent to-66% wide:from-10% wide:to-60%"></div>
+
+    {/* The tint travels with the heading, so it is readable on any screen height. */}
+    <div class="topics-in relative z-10 mt-[30svh] w-full bg-linear-to-t from-night from-40% via-night/80 via-72% to-transparent pt-24 pb-20 wide:pb-[7svh]">
+      <h2 class="strip-inset">{topics.headline}</h2>
+      <ul class="strip strip-inset" data-strip>
+        {
+          topics.cards.map(({ cover, title, href }) => (
+            <li>
+              <a class="card" href={href}>
+                <picture>
+                  <source srcset={`/topics/${cover}.avif`} type="image/avif" />
+                  <img src={`/topics/${cover}.jpg`} width="560" height="315" alt="" loading="lazy" decoding="async" />
+                </picture>
+                <span class="card-title">{title}</span>
+                <span class="card-action">
+                  <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M3 1.5v13l11-6.5z" fill="currentColor" />
+                  </svg>
+                  {topics.action}
+                </span>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </div>
+</section>

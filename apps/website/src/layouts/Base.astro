@@ -1,0 +1,79 @@
+---
+import '@fontsource/noto-sans-devanagari/devanagari-900.css';
+import '@fontsource/noto-sans-devanagari/latin-900.css';
+import '@fontsource/hind/devanagari-500.css';
+import '@fontsource/hind/latin-500.css';
+import '../styles/global.css';
+import headFont from '@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-900-normal.woff2?url';
+import { links, site } from '../content';
+
+const { title } = Astro.props;
+
+const url = new URL('/', Astro.site).href;
+const schema = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': `${url}#org`,
+      name: site.name,
+      alternateName: site.nameLatin,
+      url,
+      logo: `${url}logo.webp`,
+      sameAs: [links.youtube, links.facebook, links.whatsapp],
+    },
+    {
+      '@type': 'WebSite',
+      name: site.name,
+      alternateName: site.nameLatin,
+      url,
+      inLanguage: 'mr',
+      publisher: { '@id': `${url}#org` },
+    },
+  ],
+};
+---
+
+<!doctype html>
+<html lang="mr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{title ?? site.title}</title>
+    <meta name="description" content={site.description} />
+    {title ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={url} />}
+    <meta name="theme-color" content="#14532D" />
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href={headFont} as="font" type="font/woff2" crossorigin />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="mr_IN" />
+    <meta property="og:site_name" content={site.name} />
+    <meta property="og:title" content={site.title} />
+    <meta property="og:description" content={site.description} />
+    <meta property="og:url" content={url} />
+    <meta property="og:image" content={`${url}og.jpg`} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={site.shareAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json" is:inline set:html={JSON.stringify(schema)} />
+    <script is:inline>
+      // Before first paint: pick the still or the moving page, and start the
+      // headline once fonts are in (or after 1.5s, so text never waits on them).
+      (function () {
+        var c = document.documentElement.classList;
+        c.add('js');
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) c.add('motion');
+        if (!matchMedia('(min-width: 768px) and (pointer: fine)').matches) c.add('stepped');
+        var go = function () { c.add('fonts-ready'); };
+        document.fonts.ready.then(go);
+        setTimeout(go, 1500);
+      })();
+    </script>
+  </head>
+  <body>
+    <slot />
+    <div class="grain" aria-hidden="true"></div>
+  </body>
+</html>

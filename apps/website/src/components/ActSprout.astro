@@ -1,0 +1,54 @@
+---
+import { sprout } from '../content';
+import SceneMedia from './SceneMedia.astro';
+
+/** Dark, out-of-focus leaves near the lens, in the corners only. Larger `depth` drifts faster. */
+const leaves = [
+  { at: 'left-[-13%] bottom-[-34%] w-[21vw] rotate-[24deg] blur-[1.3vw]', depth: 44 },
+  { at: 'right-[-9%] bottom-[-30%] w-[17vw] rotate-[-42deg] blur-[0.9vw]', depth: 28 },
+];
+---
+
+<section id="sprout" class="scene" aria-label={sprout.label}>
+  <div class="stage flex items-end bg-night text-cream wide:items-center">
+    <div class="layer">
+      <SceneMedia name="a3" focus="60% 50%" still class="bottom-[38%]! wide:bottom-0!" />
+    </div>
+    <div class="layer scrim bg-linear-to-b from-night to-transparent to-18%"></div>
+    <div class="layer scrim bg-linear-to-t from-night from-39% to-transparent to-58% wide:bg-linear-to-r wide:from-night/90 wide:from-0% wide:via-night/60 wide:via-38% wide:to-66%"></div>
+    <div class="scrim absolute inset-x-0 bottom-0 hidden h-1/5 bg-linear-to-t from-night to-transparent wide:block"></div>
+    <div data-sprout-dim class="layer scrim bg-night opacity-0"></div>
+
+    <div class="layer scrim hidden wide:block" aria-hidden="true">
+      {
+        leaves.map(({ at, depth }) => (
+          <div data-leaf={depth} class:list={['absolute', at]}>
+            <svg viewBox="0 0 100 220" class="w-full">
+              <path d="M50 0C92 48 104 126 50 220-4 126 8 48 50 0Z" fill="#0a2614" />
+              <path d="M50 0C92 48 104 126 50 220 74 140 72 60 50 0Z" fill="#17401f" />
+            </svg>
+          </div>
+        ))
+      }
+    </div>
+
+    <div class="relative z-10 mx-auto w-full max-w-6xl px-5 pb-22 sm:px-10 wide:pb-0">
+      <h2 class="wide:max-w-[6.6em]">
+        {sprout.headline.map((part) => <span class="sprout-part block">{part}</span>)}
+      </h2>
+      <ul class="mt-5 flex gap-x-7 sm:gap-x-12 wide:mt-10">
+        {
+          sprout.stats.map(({ before, value, after, label }) => (
+            <li class="sprout-stat">
+              <span class="block font-display text-[clamp(1.9rem,4.4vw,4rem)] leading-tight font-black whitespace-nowrap text-marigold">
+                <span class="sr-only">{`${before}${value}${after}`}</span>
+                <span aria-hidden="true">{before}<span data-count={value}>{value}</span>{after}</span>
+              </span>
+              <span class="block text-lg leading-snug wide:text-2xl">{label}</span>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,23 @@
+---
+import { question } from '../content';
+import SceneMedia from './SceneMedia.astro';
+---
+
+<section id="question" class="scene" style="--pin:150svh" aria-label={question.label}>
+  <div class="stage flex items-end bg-night text-cream wide:items-center">
+    <div data-question-media class="layer">
+      <SceneMedia name="a2" focus="62% 50%" class="bottom-[16%]! wide:bottom-0!" />
+    </div>
+    {/* The scene rises out of the dark the hero ended in. */}
+    <div class="layer scrim bg-linear-to-b from-night to-transparent to-22%"></div>
+    <div class="layer scrim bg-linear-to-t from-night from-17% via-night/70 via-28% to-transparent to-50% wide:bg-linear-to-r wide:from-night/90 wide:from-0% wide:via-night/55 wide:via-40% wide:to-70%"></div>
+    {/* And sinks back into it, so the next scene has no hard edge. */}
+    <div class="scrim absolute inset-x-0 bottom-0 hidden h-1/4 bg-linear-to-t from-night to-transparent wide:block"></div>
+
+    <div class="relative z-10 mx-auto w-full max-w-6xl px-5 pb-24 sm:px-10 wide:pb-0">
+      <div class="relative space-y-4 wide:max-w-[56%]">
+        {question.lines.map((line) => <p class="act-line">{line}</p>)}
+      </div>
+    </div>
+  </div>
+</section>

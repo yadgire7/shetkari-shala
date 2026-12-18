@@ -1,0 +1,80 @@
+# App: apps/website
+# By hand (Actions tab, or: gh workflow run website.yml): build the landing page
+# and publish it to www.shetkarishala.com. If the build fails, nothing is
+# published and the last good page stays up.
+#
+# Merging a change does not publish it: workflows that use a secret never run on
+# pushes (apps/mandi-prices/tests/test_pipeline.py checks this).
+#
+# Security: the only secret is the Cloudflare token, which only the publish job
+# sees; no pull_request or push trigger; a read-only token; every action is
+# pinned to a full commit SHA.
+name: Website
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/website
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "24"
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Upload the page
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: site
+          path: apps/website/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  # Sends the page to Cloudflare Pages (www.shetkarishala.com).
+  # Skipped until the repository variable CLOUDFLARE_ACCOUNT_ID is set. A job
+  # of its own, so the website's own packages never run beside the token.
+  publish:
+    needs: build
+    if: vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: hosting
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: "24"
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: site
+          path: hosting/site
+      - name: Publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        # wrangler prints the account's email on errors, and these logs are public.
+        # The page brings its own 404.html and _headers.
+        shell: bash  # with pipefail, so a failure still fails the step
+        run: |
+          npx --no-install wrangler pages deploy site --project-name shetkari-website --branch main 2>&1 | sed -E 's/[^[:space:]]+@[^[:space:]]+/<email>/g'

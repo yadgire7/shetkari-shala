@@ -1,0 +1,46 @@
+---
+import { hero } from '../content';
+import SceneMedia from './SceneMedia.astro';
+
+let i = 0;
+const lines = hero.headline.map((line) => line.split(' ').map((word) => ({ word, i: i++ })));
+---
+
+<section id="hero" class="scene" aria-label={hero.label}>
+  <div class="stage bg-[#d9cfc4]">
+    <SceneMedia name="a1" loop priority />
+
+    {/* Dawn haze behind the headline, dusk under the scroll cue. */}
+    <div class="layer scrim bg-linear-to-b from-[#fbeedd]/90 via-[#fbeedd]/45 via-35% to-transparent to-60%"></div>
+    <div class="layer scrim bg-linear-to-t from-night/80 to-transparent to-28%"></div>
+
+    <div data-hero-copy class="relative z-10 mx-auto max-w-6xl px-5 pt-[9svh] text-night sm:px-10 md:pt-[8svh]">
+      <h1 class="hero-title">
+        {
+          lines.map((words) => (
+            <span class="block md:inline">
+              {words.map(({ word, i }) => (
+                <>
+                  <span class="word" style={`--i:${i}`}>{word}</span>{' '}
+                </>
+              ))}
+            </span>
+          ))
+        }
+      </h1>
+      <p class="hero-sub mt-3 max-w-xl text-xl leading-relaxed md:text-2xl" style={`--i:${i + 1}`}>
+        {hero.sub}
+      </p>
+    </div>
+
+    <div data-hero-cue class="absolute inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-10 flex flex-col items-center gap-2 text-cream">
+      <svg width="30" height="40" viewBox="0 0 30 40" fill="none" aria-hidden="true">
+        <ellipse class="cue-seed" cx="15" cy="18" rx="7" ry="9.5" fill="#F59E0B"></ellipse>
+        <path d="M2 30c4-3 7-3 9 0 2 3 6 3 8 0 2-3 5-3 9 0" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"></path>
+      </svg>
+      <span class="text-lg">{hero.cue}</span>
+    </div>
+
+    <div data-hero-night class="layer scrim z-20 bg-night opacity-0"></div>
+  </div>
+</section>

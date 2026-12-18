@@ -1,11 +1,18 @@
-# Creates the two Cloudflare Pages projects the publish jobs upload to.
-# Started by hand, once (Actions tab, or: gh workflow run cloudflare-setup.yml),
-# after the Cloudflare token and account ID are saved (see README.md,
-# "Hosting"). It publishes nothing. If a project already exists, it fails.
+# Creates one of the Cloudflare Pages projects the publish jobs upload to.
+# Started by hand, once per project (Actions tab, or:
+# gh workflow run cloudflare-setup.yml -f project=shetkari-website), after the
+# Cloudflare token and account ID are saved (see README.md, "Hosting").
+# It publishes nothing. If the project already exists, it fails.
 name: Cloudflare setup
 
 on:
   workflow_dispatch:
+    inputs:
+      project:
+        description: "Project to create"
+        type: choice
+        required: true
+        options: [shetkari-website, shetkari-bajarbhav, shetkari-havaman]
 
 permissions:
   contents: read
@@ -14,10 +21,6 @@ jobs:
   create:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    strategy:
-      fail-fast: false
-      matrix:
-        project: [shetkari-bajarbhav, shetkari-havaman]
     defaults:
       run:
         working-directory: hosting
@@ -34,7 +37,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: "false"
-          PROJECT: ${{ matrix.project }}
+          PROJECT: ${{ inputs.project }}
         # wrangler prints the account's email on errors, and these logs are public.
         shell: bash  # with pipefail, so a failure still fails the step
         run: |

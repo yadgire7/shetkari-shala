@@ -1,0 +1,15 @@
+# Read by Cloudflare Pages.
+
+# Keep the temporary *.pages.dev copy out of search results.
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex
+
+# Built files have a new name whenever they change, so keep them for a year.
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Clips and pictures keep their names, so check again after a day.
+/media/*
+  Cache-Control: public, max-age=86400
+/topics/*
+  Cache-Control: public, max-age=86400

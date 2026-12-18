@@ -1,0 +1,76 @@
+---
+import { problem, site, topics } from '../content';
+import SceneMedia from './SceneMedia.astro';
+---
+
+{/* Without the desktop script this is an ordinary section: headline, then the chat below it. */}
+<section id="problem" class="scene" aria-label={problem.label}>
+  <div class="stage bg-night text-cream">
+    <div class="layer">
+      <SceneMedia name="a5" focus="60% 40%" class="top-16! bottom-[36%]! wide:bottom-0! wide:left-[15%]! wide:-right-[15%]!" />
+    </div>
+    <div class="layer scrim bg-night/10"></div>
+    <div class="layer scrim bg-linear-to-b from-night from-[4rem] to-transparent to-[11rem]"></div>
+    <div class="layer scrim bg-linear-to-t from-night from-37% to-transparent to-62% wide:from-0% wide:to-30%"></div>
+    <div class="layer scrim hidden bg-linear-to-r from-night from-15% via-night/70 via-38% to-transparent to-66% wide:block"></div>
+    <div data-problem-dim class="layer scrim bg-night/80 opacity-0"></div>
+
+    <div class="problem-head">
+      <div class="mx-auto w-full max-w-6xl px-5 sm:px-10">
+        <h2 class="wide:max-w-[52%]">
+          <span class="problem-part block">{problem.headline[0]}</span>
+          <span class="problem-part mt-3 block text-marigold">{problem.headline[1]}</span>
+        </h2>
+      </div>
+    </div>
+
+    <div class="problem-body">
+      <div class="mx-auto grid w-full max-w-6xl gap-8 px-5 sm:px-10 wide:grid-cols-[1fr_30rem] wide:items-center wide:gap-14">
+        <div class="formula">
+          <h3 class="font-display text-[1.7rem] leading-snug font-black wide:text-5xl wide:leading-tight">{problem.formulaTitle}</h3>
+          <ul class="mt-4 wide:mt-6">
+            {
+              problem.formula.map(({ part, example }) => (
+                <li>
+                  <span>{part}</span>
+                  <span class="formula-example">{example}</span>
+                </li>
+              ))
+            }
+            <li class="formula-answer">{problem.answer}</li>
+          </ul>
+        </div>
+
+        <div class="chat">
+          <p class="chat-head">
+            <img src="/logo.webp" width="36" height="36" alt="" loading="lazy" class="rounded-full" />
+            <span class="flex-1">{site.name}</span>
+            <span class="rounded-full bg-marigold px-3 text-night">{problem.sample}</span>
+          </p>
+          <ol>
+            {
+              problem.chat.map(({ from, text }, i) => (
+                <li class:list={['msg', from]}>
+                  <span class="sr-only">{from === 'farmer' ? problem.farmer : site.name}: </span>
+                  {text}
+                  {i === problem.chat.length - 1 && (
+                    <a class="msg-video" href={problem.video.href}>
+                      <picture>
+                        <source srcset={`/topics/${problem.video.cover}.avif`} type="image/avif" />
+                        <img src={`/topics/${problem.video.cover}.jpg`} width="560" height="315" alt="" loading="lazy" decoding="async" />
+                      </picture>
+                      <span>
+                        {problem.video.title}
+                        <span class="block text-field">{topics.action}</span>
+                      </span>
+                    </a>
+                  )}
+                </li>
+              ))
+            }
+          </ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
