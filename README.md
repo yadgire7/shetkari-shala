@@ -70,13 +70,11 @@ publish it: run the "Website" workflow.
 ## Finishing the move
 
 Scheduled runs happen only while the repository variable `SCHEDULES_ON` is
-`true`. It has been since 18 Dec 2026. Still to do:
+`true`. It has been since 18 Dec 2026. The admin's Mac sends its backup copy of
+the prices here too. Still to do:
 
 1. Turn off the "Weather" workflow in the old `havaman` repository. It still runs
    every 4 hours. ("Mandi prices" in the old repository is already off.)
-2. On the Mac, copy `.env` into `apps/mandi-prices/` and run
-   `scripts/fetcher.sh install` there. Until then the Mac keeps sending its prices
-   to the old repository, so this one has no backup if the cloud fetch fails.
-3. Update the old repository names in the app READMEs,
+2. Update the old repository names in the app READMEs,
    `apps/mandi-prices/scripts/check_setup.sh` and
    `apps/mandi-prices/mandi/mirror.py`, then archive the old repositories.
