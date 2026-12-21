@@ -1,8 +1,16 @@
 """Static Marathi price pages: an index plus one page per district.
 
+Looks like the rest of शेतकरी शाळा (www and havaman): deep green, cream
+cards, marigold for the price a farmer sells by. One market is one card, one
+crop and variety is one row, and the modal price is the biggest thing in it.
+
 Security: plain HTML and one stylesheet, no JavaScript, no forms, no outside
 resources, and a Content-Security-Policy that forbids them anyway. Every value
 that came from the API or from config passes through `esc` on its way in.
+The crop picker works without JavaScript: each chip links to an empty anchor
+(`#k-onion`) and the stylesheet hides other crops while that anchor is the
+`:target`. Browsers without `:has()` simply show every crop. Range bars use
+classes (a 20-step scale), not style attributes, which the CSP would block.
 """
 from __future__ import annotations
 
@@ -17,69 +25,185 @@ from mandi.api import norm
 from mandi.rows import Price
 
 MARKER = ".mandi-site"
-CSP = ("default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; "
-       "form-action 'none'")
+ASSETS = Path(__file__).resolve().parents[1] / "site_assets"
+ASSET_FILES = ("logo.webp", "favicon.png", "shala-display-900.woff2", "shala-display-OFL.txt")
+CSP = ("default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; "
+       "base-uri 'none'; form-action 'none'")
+BAR_STEPS = 20
+MAX_CHIPS = 7          # crop chips shown before "आणखी N पिके"
+FALLBACK_EMOJI = "🌾"
+
+# The only outside addresses a page links to (never loads).
+MAIN_URL = "https://www.shetkarishala.com/"
+HAVAMAN_URL = "https://havaman.shetkarishala.com/"
+YOUTUBE_URL = "https://www.youtube.com/@shetkarishalaMH"
+
 STYLE = """\
-:root { color-scheme: light dark; --ink: #1f2a24; --muted: #5b6b62; --line: #d7dcd8;
-  --new: #fff4d6; --warn: #8a4b00; --bg: #fbfaf7; }
-@media (prefers-color-scheme: dark) { :root { --ink: #e9ece9; --muted: #a8b3ad;
-  --line: #3a423e; --new: #3b3320; --warn: #f0b45c; --bg: #151916; } }
+@font-face { font-family: "Shala Display"; font-style: normal; font-weight: 900;
+  font-display: swap; src: url("shala-display-900.woff2") format("woff2"); }
+:root { --green: #162719; --deep: #0f1d12; --cream: #FBF4E9; --sand: #F4E6D3;
+  --amber: #F2A007; --amber-ink: #9A5800; --leaf: #14512C; --ink: #1A2E1A;
+  --muted: #5A5040; --on-green-muted: #B9B5A8; --line: #E6D6BF;
+  --up-bg: #DCEFDF; --up: #14512C; --down-bg: #FBE3DE; --down: #9B1C1C;
+  --display: "Shala Display", system-ui, "Noto Sans Devanagari", "Nirmala UI", sans-serif;
+  color-scheme: dark; }
 * { box-sizing: border-box; }
-body { margin: 0; font: 16px/1.55 system-ui, "Noto Sans Devanagari", sans-serif;
-  color: var(--ink); background: var(--bg); }
-header, main, footer { max-width: 56rem; margin: 0 auto; padding: 0.75rem 1rem; }
-h1 { font-size: 1.4rem; margin: 0.25rem 0; }
-h2 { font-size: 1.1rem; margin: 1.25rem 0 0.25rem; }
-header { padding-bottom: 0; }
+html { background: var(--green); -webkit-text-size-adjust: 100%; }
+body { margin: 0; color: var(--cream); background: var(--green); min-height: 100vh;
+  display: flex; flex-direction: column;
+  font: 500 17px/1.5 system-ui, "Noto Sans Devanagari", "Nirmala UI", "Mangal", sans-serif; }
+main.wrap { flex: 1 0 auto; width: 100%; }
 a { color: inherit; }
-.updated, .en { color: var(--muted); font-size: 0.9rem; }
-.updated { margin-bottom: 0.25rem; }
-.unit { font-weight: 600; margin: 0.25rem 0; }
-.caution { color: var(--muted); font-size: 0.9rem; margin: 0 0 0.5rem; }
-.en { margin: 0 0 0.5rem; }
-.whats-new { background: var(--new); padding: 0.5rem 0.75rem; border-radius: 6px; }
-.scroll { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
-th, td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line);
-  white-space: nowrap; }
-td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-tr.new td { background: var(--new); }
-th:first-child, td:first-child { position: sticky; left: 0; background: var(--bg);
-  box-shadow: 1px 0 0 var(--line); }
-tr.new td:first-child { background: var(--new); }
-td.kind { white-space: normal; min-width: 8rem; }
-.mark { font-size: 0.8rem; font-weight: 600; margin-left: 0.4rem; }
-.jump { display: block; color: var(--warn); font-size: 0.8rem; white-space: normal; }
-td.crop[rowspan] { vertical-align: top; }
-ul.districts { list-style: none; padding: 0; margin-top: 0.5rem; columns: 2; column-gap: 1rem; }
-@media (min-width: 40rem) { ul.districts { columns: 3; } }
-ul.districts li { padding: 0.25rem 0; break-inside: avoid; }
-ul.districts a { display: inline-block; padding: 0.35rem 0; font-size: 1.05rem; }
-ul.districts small { display: block; color: var(--muted); }
-abbr[title] { text-decoration: underline dotted; cursor: help; }
-button.term { font: inherit; color: inherit; background: none; border: 0; margin: 0;
-  padding: 0.2rem 0; text-decoration: underline dotted; text-underline-offset: 3px;
-  cursor: pointer; }
-th button.term { font-weight: 600; }
-[popover].tip { max-width: min(22rem, 90vw); padding: 0.9rem 1rem; border: 1px solid var(--line);
-  border-radius: 10px; background: var(--bg); color: var(--ink); font-size: 1rem;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); }
-[popover].tip::backdrop { background: rgba(0, 0, 0, 0.2); }
-[popover].tip p { margin: 0 0 0.6rem; }
-[popover].tip button { font: inherit; padding: 0.4rem 0.9rem; min-height: 44px;
-  border: 1px solid var(--line); border-radius: 8px; background: var(--new); color: var(--ink); }
-.key { background: var(--new); padding: 0.6rem 0.75rem; border-radius: 6px; font-size: 0.95rem; }
-.key span { display: block; }
-.key small { color: var(--muted); }
-details.glossary { margin-top: 1.5rem; }
-details.glossary summary { cursor: pointer; font-weight: 600; }
-details.glossary dt { font-weight: 600; margin-top: 0.5rem; }
-details.glossary dd { margin: 0 0 0 1rem; }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; border-radius: 8px; }
+h1, h2, h3, p { margin: 0; }
+.wrap { max-width: 720px; margin: 0 auto; padding: 0 16px; }
+
+/* Slim header, as on www.shetkarishala.com */
+.top { position: sticky; top: 0; z-index: 20; background: rgba(15, 29, 18, .97);
+  border-bottom: 1px solid rgba(251, 244, 233, .12); }
+.top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; min-height: 48px; text-decoration: none;
+  font-family: var(--display); font-weight: 900; font-size: 18px; }
+.brand img { border-radius: 50%; box-shadow: 0 0 0 1px rgba(251, 244, 233, .4); }
+.pills { display: flex; gap: 8px; }
+.pill { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px;
+  border-radius: 999px; text-decoration: none; font-size: 15px;
+  box-shadow: inset 0 0 0 1.5px rgba(251, 244, 233, .6); }
+.pill.yt { background: var(--amber); color: var(--green); box-shadow: none; font-weight: 700; }
+@media (max-width: 359px) { .brand span { display: none; } }
+
+/* Hero band */
+.hero { padding: 28px 0 22px; }
+.hero h1 { font-family: var(--display); font-weight: 900; font-size: clamp(34px, 10vw, 52px);
+  line-height: 1.22; text-wrap: balance; }
+.hero .lead { font-size: 19px; margin-top: 8px; }
+.muted { color: var(--on-green-muted); font-size: 14px; }
+.hero .muted { margin-top: 6px; }
+.crumb { font-size: 15px; padding-top: 18px; }
+.crumb a { display: inline-flex; align-items: center; min-height: 44px;
+  text-decoration: underline; text-decoration-color: rgba(251, 244, 233, .4);
+  text-underline-offset: 5px; }
+.crumb span[aria-hidden] { margin: 0 6px; }
+.district .hero { padding-top: 4px; }
+
+/* District grid, as on havaman */
+.dg { list-style: none; margin: 0; padding: 0 0 8px; display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 359px) { .dg { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dc { display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 64px; padding: 10px 8px; border-radius: 20px; text-align: center;
+  background: var(--cream); color: var(--ink); text-decoration: none; font-weight: 700;
+  font-size: 16px; line-height: 1.3; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
+a.dc:hover { background: #fff; }
+.dc.off { background: rgba(251, 244, 233, .08); color: var(--on-green-muted); box-shadow: none;
+  font-weight: 500; }
+.dc.off small { font-size: 13px; }
+
+/* Context bar: district, crop, time. Sticks under the header. */
+.ctx { position: sticky; top: 60px; z-index: 10; display: flex; align-items: center; gap: 8px;
+  margin: 0 -16px; padding: 8px 16px; min-height: 52px; background: rgba(22, 39, 25, .97);
+  border-bottom: 1px solid rgba(251, 244, 233, .12); font-size: 15px; }
+.ctx b { font-family: var(--display); font-weight: 900; font-size: 17px; }
+.ctx .when { margin-left: auto; color: var(--on-green-muted); font-size: 13px; text-align: right; }
+.tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px;
+  border-radius: 999px; background: var(--amber); color: var(--green); font-weight: 700;
+  font-size: 14px; text-decoration: none; }
+.tag.all { background: var(--leaf); color: var(--cream); font-weight: 500; }
+.ctx .sb { display: none; }
+.ctx .sb .x { display: inline-flex; align-items: center; justify-content: center;
+  margin-left: 2px; text-decoration: none; }
+
+/* Crop picker */
+.pick { padding: 18px 0 6px; }
+.pick h2, .lbl { font-size: 15px; color: var(--on-green-muted); font-weight: 500; margin-bottom: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 56px; padding: 0 18px;
+  border-radius: 999px; background: var(--leaf); color: var(--cream); text-decoration: none;
+  font-size: 17px; font-weight: 700; }
+.chip.ch-all { background: var(--amber); color: var(--green); }
+details.more { margin-top: 8px; }
+details.more summary { display: inline-flex; align-items: center; min-height: 56px; padding: 0 18px;
+  border-radius: 999px; cursor: pointer; list-style: none;
+  box-shadow: inset 0 0 0 1.5px rgba(251, 244, 233, .5); font-weight: 700; }
+details.more summary::-webkit-details-marker { display: none; }
+details.more[open] summary { margin-bottom: 8px; }
+.tg { display: block; height: 0; scroll-margin-top: 124px; }
+
+/* Market card */
+.m { background: var(--cream); color: var(--ink); border-radius: 24px; padding: 18px 18px 8px;
+  margin: 14px 0; box-shadow: 0 10px 28px rgba(0, 0, 0, .28); }
+.mh { display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding-bottom: 6px; }
+.mh h2 { font-family: var(--display); font-weight: 900; font-size: 22px; line-height: 1.3; }
+.mh .d { color: var(--muted); font-size: 14px; white-space: nowrap; }
+.r { border-top: 1px solid var(--line); padding: 14px 0 12px; }
+.rt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.rt h3 { font-size: 19px; font-weight: 800; }
+.rt .v { color: var(--muted); font-size: 14px; }
+.lb { display: none; color: var(--muted); font-size: 13px; margin-top: 8px; }
+.mh + .r .lb { display: block; }
+.mp { font-family: var(--display); font-weight: 900; color: var(--amber-ink);
+  font-size: 38px; line-height: 1.2; margin-top: 2px; }
+.mp small { font-family: system-ui, "Noto Sans Devanagari", sans-serif; font-weight: 600;
+  font-size: 15px; color: var(--muted); margin-left: 4px; }
+.rg { margin-top: 10px; }
+.bar { position: relative; display: block; height: 10px; margin: 0 9px; border-radius: 5px;
+  background: linear-gradient(90deg, #F7DDA3, var(--amber)); }
+.bar i { position: absolute; top: -6px; width: 22px; height: 22px; margin-left: -11px;
+  border-radius: 50%; background: var(--leaf); box-shadow: 0 0 0 3px var(--cream); }
+.ends { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px;
+  color: var(--muted); font-size: 14px; }
+.ends .hi { text-align: right; }
+.one { color: var(--muted); font-size: 14px; margin-top: 6px; }
+.st { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.st:empty { display: none; }
+.st span { display: inline-flex; align-items: center; min-height: 30px; padding: 2px 12px;
+  border-radius: 999px; font-size: 14px; font-weight: 600; background: var(--sand); color: var(--ink); }
+.st .up { background: var(--up-bg); color: var(--up); }
+.st .down { background: var(--down-bg); color: var(--down); }
+.st .jmp { background: #FCE8C2; color: #6B3D00; }
+.st .old { color: var(--muted); font-weight: 500; }
+
+/* Friendly empty state */
+.empty { background: var(--sand); color: var(--ink); border-radius: 24px; padding: 22px 20px;
+  margin: 14px 0; text-align: center; }
+.empty .ico { font-size: 40px; line-height: 1; }
+.empty p { font-size: 18px; font-weight: 700; margin-top: 8px; text-wrap: balance; }
+.empty .sub { font-size: 15px; font-weight: 500; color: var(--muted); }
+.go { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
+.go a { display: inline-flex; align-items: center; min-height: 56px; padding: 0 20px;
+  border-radius: 999px; background: var(--leaf); color: var(--cream); text-decoration: none;
+  font-weight: 700; }
+
+/* How to read the prices: closed by default, at the very bottom */
+details.how { margin: 26px 0 8px; background: rgba(251, 244, 233, .06); border-radius: 20px; }
+details.how summary { display: flex; align-items: center; min-height: 56px; padding: 0 18px;
+  cursor: pointer; font-weight: 700; }
+details.how dl { margin: 0; padding: 0 18px 14px; }
+details.how dt { font-weight: 700; margin-top: 10px; }
+details.how dd { margin: 0; color: var(--on-green-muted); font-size: 15px; }
+
+/* Footer */
+.foot { margin-top: 28px; background: var(--deep); padding: 26px 0 34px;
+  border-top: 1px solid rgba(251, 244, 233, .12); }
+.fb { display: flex; align-items: center; gap: 12px; }
+.fb img { border-radius: 50%; flex: none; box-shadow: 0 0 0 1px rgba(251, 244, 233, .4); }
+.fb b { font-family: var(--display); font-weight: 900; font-size: 18px; display: block; }
+.foot nav { display: flex; flex-wrap: wrap; gap: 0 22px; margin-top: 10px; }
+.foot nav a { display: inline-flex; align-items: center; min-height: 48px;
+  text-decoration: underline; text-decoration-color: rgba(251, 244, 233, .4);
+  text-underline-offset: 6px; }
+.src { color: var(--on-green-muted); font-size: 13px; margin-top: 8px; }
+
+@media (min-width: 768px) {
+  .hero { padding: 44px 0 28px; }
+  .m { padding: 22px 24px 10px; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important;
+  transition: none !important; animation: none !important; } }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 """
-
-
-# What a farmer looks for first stays on a phone screen: crop, modal price, change.
-COLUMNS = ("col_crop", "col_modal", "col_change", "col_variety", "col_date", "col_min", "col_max")
 
 
 def esc(value) -> str:
@@ -100,79 +224,93 @@ class Districts:
         return self._by_name.get(norm(name))
 
 
-def tip_id(kind: str, key: str) -> str:
-    """A safe HTML id for an explanation box, e.g. tip-term-non-faq."""
-    return "tip-" + re.sub(r"[^a-z0-9]+", "-", f"{kind}-{key}".lower()).strip("-")
+def crop_slug(commodity: str) -> str:
+    """A safe class and anchor name for a crop: "Red gram/Arhar/Tur(whole)" -> red-gram-arhar-tur-whole."""
+    return re.sub(r"[^a-z0-9]+", "-", commodity.lower()).strip("-") or "crop"
 
 
-def _tip(display: str, tip: str | None, target: str | None = None) -> str:
-    """A word that explains itself.
-
-    A tap or a click opens the explanation box (the browser's built-in
-    popover, no JavaScript). The text lives once per page, in the box, not
-    on every button, which keeps pages small on mobile data.
-    """
-    if not tip:
-        return esc(display)
-    if target:
-        return (f'<button type="button" class="term" popovertarget="{esc(target)}">'
-                f"{esc(display)}</button>")
-    return f'<abbr title="{esc(tip)}">{esc(display)}</abbr>'
+def bar_step(price: Price) -> int:
+    """Where the modal price sits between min and max, on a 0-20 scale."""
+    if price.max == price.min:
+        return BAR_STEPS // 2
+    return round((price.modal - price.min) / (price.max - price.min) * BAR_STEPS)
 
 
-def _kind(price: Price, names: marathi.Names) -> str:
-    """Variety / grade, with a tooltip on terms like FAQ and Non-FAQ."""
-    parts = []
-    for value in names.kind_values(price.variety, price.grade):
-        entry = names.term(value)
-        if entry:
-            term, info = entry
-            shown = names.variety(value) if names.variety(value) != " ".join(value.split()) else term
-            parts.append(_tip(shown, f"{info['name']}: {info['meaning']}", tip_id("term", term)))
-        else:
-            parts.append(esc(names.variety(value)))
-    return " / ".join(parts)
+def crop_rules(slugs) -> str:
+    """Per-crop filter rules: while #k-<crop> is the target, hide other crops."""
+    out = []
+    for s in sorted(slugs):
+        out.append(f"body:has(#k-{s}:target) :is(.r:not(.k-{s}),.m:not(.h-{s})){{display:none}}"
+                   f"body:has(#k-{s}:target) .ch-{s}{{background:var(--amber);color:var(--green)}}"
+                   f"body:has(#k-{s}:target) .sb-{s}{{display:inline-flex}}\n")
+    return ("body:has(.tgc:target) .ch-all{background:var(--leaf);color:var(--cream)}"
+            "body:has(.tgc:target) .sb-all{display:none}"
+            "body:has(.tgc:target) .r .lb{display:block}\n" + "".join(out))
 
 
-def _glossary(cfg: dict, names: marathi.Names) -> str:
-    """The same explanations as the tooltips, readable on a phone (tap to open)."""
-    text, columns = cfg["text_mr"], (cfg.get("glossary_mr") or {}).get("columns") or {}
-    items = [(text[key], help_text) for key, help_text in columns.items() if key in text]
-    items += [(f"{term}: {info['name']}", info["meaning"]) for term, info in names.terms()]
-    if not items:
-        return ""
-    body = "".join(f"<dt>{esc(t)}</dt><dd>{esc(d)}</dd>" for t, d in items)
-    return (f'<details class="glossary"><summary>{esc(text["glossary_title"])}</summary>'
-            f"<dl>{body}</dl></details>")
+def bar_rules() -> str:
+    return "".join(f".bar .p{i}{{left:{i * 100 // BAR_STEPS}%}}" for i in range(BAR_STEPS + 1)) + "\n"
 
 
-def _boxes(cfg: dict, names: marathi.Names) -> str:
-    """The explanation boxes the tappable words open, one per term and heading."""
-    text = cfg["text_mr"]
-    columns = (cfg.get("glossary_mr") or {}).get("columns") or {}
-    items = [(tip_id("col", key), text[key], help_text)
-             for key, help_text in columns.items() if key in text]
-    items += [(tip_id("term", term), f"{term}: {info['name']}", info["meaning"])
-              for term, info in names.terms()]
-    return "".join(
-        f'<div id="{esc(box_id)}" class="tip" popover>'
-        f"<p><strong>{esc(title)}</strong></p><p>{esc(body)}</p>"
-        f'<button type="button" popovertarget="{esc(box_id)}" popovertargetaction="hide">'
-        f'{esc(text["close"])}</button></div>'
-        for box_id, title, body in items)
+class View:
+    """Everything a page needs to turn a price into Marathi on screen."""
+
+    def __init__(self, cfg: dict, names: marathi.Names):
+        self.cfg, self.names = cfg, names
+        self.text = cfg["text_mr"]
+        self.page = cfg["page_mr"]
+        self.hidden = {norm(v) for v in cfg.get("hide_varieties") or []}
+        self.grades = {norm(k): v for k, v in (self.page.get("grades") or {}).items()}
+        produce = cfg.get("produce_names_mr") or {}
+        self.emoji = {norm(k): v for k, v in (produce.get("emoji") or {}).items()}
+        self.apmc = ((cfg.get("market_names_mr") or {}).get("apmc_suffix") or "").strip()
+
+    def crop(self, commodity: str) -> str:
+        return self.names.commodity(commodity)
+
+    def icon(self, commodity: str) -> str:
+        return self.emoji.get(norm(commodity), FALLBACK_EMOJI)
+
+    def kind(self, price: Price) -> str:
+        """Variety and grade as one plain line, never blank: "लाल · स्थानिक"."""
+        variety = price.variety if price.variety and norm(price.variety) not in self.hidden else ""
+        parts = [self.names.variety(variety) if variety else self.page["any_variety"]]
+        if price.grade and norm(price.grade) not in self.hidden:
+            grade = self.grades.get(norm(price.grade)) or self.names.variety(price.grade)
+            if grade not in parts:
+                parts.append(grade)
+        return " · ".join(parts)
+
+    def market(self, market: str, district_mr: str) -> str:
+        """The market's name for a heading: no "कृषी उत्पन्न बाजार समिती", no repeated district."""
+        name = self.names.market(market)
+        if self.apmc:
+            name = name.replace(" " + self.apmc, "")
+        for tail in (f", जि. {district_mr}", f", {district_mr}"):
+            if name.endswith(tail) and len(name) > len(tail):
+                name = name[: -len(tail)]
+        return name
 
 
-def _key(cfg: dict) -> str:
-    """An always-visible key: works on every phone, with no tap needed."""
-    entries = (cfg.get("glossary_mr") or {}).get("key") or []
-    if not entries:
-        return ""
-    lines = "".join(f"<span>{esc(e)}</span>" for e in entries)
-    return f'<p class="key">{lines}<small>{esc(cfg["text_mr"]["tap_hint"])}</small></p>'
+def _header(root: str, text: dict) -> str:
+    return (f'<header class="top"><div class="wrap">'
+            f'<a class="brand" href="{esc(root or "./")}"><img src="{esc(root)}logo.webp" width="38" '
+            f'height="38" alt=""><span>{esc(text["brand"])}</span></a>'
+            f'<nav class="pills" aria-label="{esc(text["nav_label"])}">'
+            f'<a class="pill" href="{HAVAMAN_URL}">{esc(text["nav_weather"])}</a>'
+            f'<a class="pill yt" href="{YOUTUBE_URL}">YouTube</a></nav></div></header>')
 
 
-def _page(title: str, root: str, updated: str, main: str, text: dict) -> str:
-    nav = f'<a href="{esc(root)}">{esc(text["all_districts"])}</a>' if root else ""
+def _footer(root: str, text: dict) -> str:
+    return (f'<footer class="foot"><div class="wrap"><div class="fb">'
+            f'<img src="{esc(root)}logo.webp" width="52" height="52" alt="" loading="lazy">'
+            f'<p><b>{esc(text["brand"])}</b>{esc(text["footer_line"])}</p></div>'
+            f'<nav aria-label="{esc(text["footer_nav"])}"><a href="{MAIN_URL}">{esc(text["footer_main"])}</a>'
+            f'<a href="{HAVAMAN_URL}">{esc(text["nav_weather"])}</a></nav>'
+            f'<p class="src">{esc(text["source"])}</p></div></footer>')
+
+
+def _page(title: str, description: str, root: str, body_class: str, main: str, page_text: dict) -> str:
     return f"""<!doctype html>
 <html lang="mr">
 <head>
@@ -180,62 +318,150 @@ def _page(title: str, root: str, updated: str, main: str, text: dict) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="{esc(CSP)}">
 <meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#162719">
 <title>{esc(title)}</title>
+<meta name="description" content="{esc(description)}">
+<link rel="icon" href="{esc(root)}favicon.png" type="image/png">
+<link rel="preload" href="{esc(root)}shala-display-900.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{esc(root)}style.css">
 </head>
-<body>
-<header>{nav}<h1>{esc(title)}</h1><p class="updated">{esc(updated)}</p>
-<p class="unit">{esc(text["unit_note"])}</p><p class="caution">{esc(text["caution"])}</p></header>
-<main>
+<body class="{esc(body_class)}">
+{_header(root, page_text)}
+<main class="wrap">
 {main}
 </main>
+{_footer(root, page_text)}
 </body>
 </html>
 """
 
 
-def _market_table(rows: list[tuple[Price, Price | None]], names: marathi.Names, text: dict,
-                  changed: set, jumps: set, column_help: dict) -> str:
-    head = "".join(
-        f'<th{" class=\"num\"" if k in ("col_min", "col_modal", "col_max") else ""}>'
-        f"{_tip(text[k], column_help.get(k), tip_id('col', k) if k in column_help else None)}</th>"
-        for k in COLUMNS)
-    body = []
-    # Rows arrive sorted by crop. Each crop's name is written once, spanning its
-    # variety and grade lines, so the same crop does not read as a duplicate.
-    group_size: dict[str, int] = {}
-    for price, _ in rows:
-        group_size[price.commodity] = group_size.get(price.commodity, 0) + 1
-    seen: set[str] = set()
-    for price, prev in rows:
-        is_new = price.key in changed
-        mark = f'<span class="mark">{esc(text["new_mark"])}</span>' if is_new else ""
-        delta = price.modal - prev.modal if prev else None
-        jump = (f'<span class="jump">⚠ {esc(text["jump_mark"])}</span>'
-                if price.series in jumps else "")
-        crop_cell = ""
-        if price.commodity not in seen:
-            seen.add(price.commodity)
-            span = group_size[price.commodity]
-            crop_cell = (f'<td class="crop"{f" rowspan={chr(34)}{span}{chr(34)}" if span > 1 else ""}>'
-                         f"{esc(names.commodity(price.commodity))}</td>")
-        body.append(
-            f'<tr{" class=\"new\"" if is_new else ""}>{crop_cell}'
-            f'<td class="num"><strong>{esc(marathi.number(price.modal))}</strong></td>'
-            f"<td>{esc(marathi.change(delta))}{jump}</td>"
-            f'<td class="kind">{_kind(price, names)}{mark}</td>'
-            f"<td>{esc(marathi.short_date(price.date))}</td>"
-            f'<td class="num">{esc(marathi.number(price.min))}</td>'
-            f'<td class="num">{esc(marathi.number(price.max))}</td></tr>')
-    return (f'<div class="scroll"><table><thead><tr>{head}</tr></thead>'
-            f"<tbody>{''.join(body)}</tbody></table></div>")
+def _how_to_read(view: View) -> str:
+    items = "".join(f"<dt>{esc(term)}</dt><dd>{esc(meaning)}</dd>"
+                    for term, meaning in (view.page.get("how_to_read") or {}).items())
+    return (f'<details class="how"><summary>{esc(view.page["how_title"])}</summary>'
+            f"<dl>{items}</dl></details>")
+
+
+def _row(price: Price, prev: Price | None, card_date: dt.date, view: View, jumps: set, slug: str) -> str:
+    page = view.page
+    if price.min == price.max:
+        spread = f'<p class="one">{esc(page["one_price"])}</p>'
+    else:
+        spread = (f'<div class="rg"><span class="bar" aria-hidden="true"><i class="p{bar_step(price)}"></i></span>'
+                  f'<p class="ends"><span class="lo">{esc(page["min"])} {esc(marathi.rupees(price.min))}</span>'
+                  f'<span class="hi">{esc(page["max"])} {esc(marathi.rupees(price.max))}</span></p></div>')
+    chips = []
+    if prev is not None:
+        delta = price.modal - prev.modal
+        if delta > 0:
+            chips.append(f'<span class="up">{esc(page["up"].format(amount=marathi.rupees(delta)))}</span>')
+        elif delta < 0:
+            chips.append(f'<span class="down">{esc(page["down"].format(amount=marathi.rupees(-delta)))}</span>')
+        else:
+            chips.append(f'<span class="same">{esc(page["same"])}</span>')
+    if price.series in jumps:
+        chips.append(f'<span class="jmp">⚠ {esc(view.text["jump_mark"])}</span>')
+    if price.date < card_date:
+        chips.append(f'<span class="old">{esc(page["older"].format(date=marathi.short_date(price.date)))}</span>')
+    return (f'<div class="r k-{slug}"><div class="rt"><h3><span aria-hidden="true">{view.icon(price.commodity)}</span> '
+            f'{esc(view.crop(price.commodity))}</h3><span class="v">{esc(view.kind(price))}</span></div>'
+            f'<p class="lb">{esc(page["modal_label"])}</p>'
+            f'<p class="mp">{esc(marathi.rupees(price.modal))}<small>{esc(page["per_quintal"])}</small></p>'
+            f'{spread}<p class="st">{"".join(chips)}</p></div>')
+
+
+def _district_main(name_mr: str, markets: dict[str, list], view: View, jumps: set,
+                   now: dt.datetime, short_when: str) -> tuple[str, list[str], set]:
+    """The district page body, the crops it lists (for the description) and their slugs."""
+    page, text = view.page, view.text
+    today = now.date()
+    crumb = (f'<nav class="crumb" aria-label="{esc(page["crumb_label"])}"><a href="../">'
+             f'{esc(text["all_districts"])}</a><span aria-hidden="true">›</span>'
+             f'<span aria-current="page">{esc(name_mr)}</span></nav>')
+    hero = f'<div class="hero"><h1>{esc(page["district_heading"].format(district=name_mr))}</h1></div>'
+
+    # Crops by how many markets report them; the same order is used for rows.
+    crop_markets: dict[str, set] = {}
+    crop_slugs: dict[str, str] = {}
+    crop_icon: dict[str, str] = {}
+    for market, rows in markets.items():
+        for price, _ in rows:
+            shown = view.crop(price.commodity)
+            crop_markets.setdefault(shown, set()).add(market)
+            slug = crop_slug(price.commodity)
+            if shown not in crop_slugs or slug < crop_slugs[shown]:
+                crop_slugs[shown] = slug
+            crop_icon.setdefault(shown, view.icon(price.commodity))
+    order = sorted(crop_markets, key=lambda c: (-len(crop_markets[c]), c))
+    rank = {c: i for i, c in enumerate(order)}
+
+    sticky = [f'<div class="ctx"><b>{esc(name_mr)}</b>']
+    if len(order) > 1:
+        sticky.append(f'<span class="tag all sb-all">{esc(page["all_crops"])}</span>')
+        for crop in order:
+            sticky.append(f'<span class="tag sb sb-{crop_slugs[crop]}">{crop_icon[crop]} {esc(crop)}'
+                          f'<a class="x" href="#all" aria-label="{esc(page["clear_crop"])}">✕</a></span>')
+    sticky.append(f'<span class="when">{esc(short_when)}</span></div>')
+
+    parts = [crumb, hero, "".join(sticky)]
+    if not markets:
+        parts.append(f'<section class="empty"><div class="ico" aria-hidden="true">🌾</div>'
+                     f'<p>{esc(page["none_today"])}</p><p class="sub">{esc(page["none_at_all"])}</p>'
+                     f'<div class="go"><a href="../">{esc(page["see_other"])}</a>'
+                     f'<a href="{HAVAMAN_URL}">{esc(page["see_weather"])}</a></div></section>')
+        return "\n".join(parts), [], set()
+
+    newest = max(p.date for rows in markets.values() for p, _ in rows)
+    if newest < today:
+        line = page["none_today_yet"] if now.hour < 12 else page["none_today"]
+        parts.append(f'<section class="empty"><div class="ico" aria-hidden="true">🌾</div>'
+                     f'<p>{esc(line)}</p><p class="sub">'
+                     f'{esc(page["showing_date"].format(date=marathi.short_date(newest)))}</p></section>')
+
+    if len(order) > 1:
+        def chip(crop: str) -> str:
+            return (f'<a class="chip ch-{crop_slugs[crop]}" href="#k-{crop_slugs[crop]}">'
+                    f'<span aria-hidden="true">{crop_icon[crop]}</span>{esc(crop)}</a>')
+        first, rest = order[:MAX_CHIPS], order[MAX_CHIPS:]
+        picker = (f'<section class="pick" id="pick"><h2>{esc(page["pick_crop"])}</h2><div class="chips">'
+                  f'<a class="chip ch-all" href="#all">{esc(page["all_crops"])}</a>'
+                  + "".join(chip(c) for c in first) + "</div>")
+        if rest:
+            picker += (f'<details class="more"><summary>{esc(page["more_crops"].format(n=marathi.digits(len(rest))))}'
+                       f'</summary><div class="chips">' + "".join(chip(c) for c in rest) + "</div></details>")
+        parts.append(picker + "</section>")
+        parts.append('<span id="all" class="tg"></span>'
+                     + "".join(f'<span id="k-{crop_slugs[c]}" class="tg tgc"></span>' for c in order))
+
+    def market_key(m: str):
+        return (-len(markets[m]), view.market(m, name_mr), m)
+
+    for market in sorted(markets, key=market_key):
+        rows = sorted(markets[market], key=lambda r: (rank[view.crop(r[0].commodity)], r[0].commodity,
+                                                       r[0].variety, r[0].grade))
+        card_date = max(p.date for p, _ in rows)
+        has = " ".join(sorted({f"h-{crop_slugs[view.crop(p.commodity)]}" for p, _ in rows}))
+        # Two spellings that share a Marathi name share one chip and one slug.
+        body = "".join(_row(p, prev, card_date, view, jumps, crop_slugs[view.crop(p.commodity)])
+                       for p, prev in rows)
+        parts.append(f'<section class="m {has}"><div class="mh"><h2>{esc(view.market(market, name_mr))}</h2>'
+                     f'<p class="d">{esc(marathi.short_date(card_date))}</p></div>{body}</section>')
+    parts.append(_how_to_read(view))
+    return "\n".join(parts), order, set(crop_slugs.values())
 
 
 def build_site(site_dir: Path, cfg: dict, names: marathi.Names,
                latest: dict[tuple, tuple[Price, Price | None]], changed: set, jumps: set,
                now: dt.datetime) -> dict:
-    """Write the whole site from scratch. Returns counts and unknown districts."""
-    text = cfg["text_mr"]
+    """Write the whole site from scratch. Returns counts and unknown districts.
+
+    `changed` (new or corrected prices) is no longer marked on the pages, which
+    show today's price and its change from yesterday instead; the post still
+    lists what changed.
+    """
+    view = View(cfg, names)
+    text, page = view.text, view.page
     districts = Districts(cfg)
     if site_dir.exists():
         if any(site_dir.iterdir()) and not (site_dir / MARKER).exists():
@@ -243,7 +469,8 @@ def build_site(site_dir: Path, cfg: dict, names: marathi.Names,
         shutil.rmtree(site_dir)
     site_dir.mkdir(parents=True)
     (site_dir / MARKER).write_text("built by mandi-prices; safe to delete\n", encoding="utf-8")
-    (site_dir / "style.css").write_text(STYLE, encoding="utf-8")
+    for name in ASSET_FILES:
+        shutil.copyfile(ASSETS / name, site_dir / name)
 
     grouped: dict[str, dict[str, list]] = {d["slug"]: {} for d in districts.items}
     grouped["other"] = {}
@@ -255,57 +482,40 @@ def build_site(site_dir: Path, cfg: dict, names: marathi.Names,
             unknown.add(price.district)
         grouped[slug].setdefault(price.market, []).append((price, prev))
 
+    day, part = marathi.day_part(now, cfg.get("day_parts_mr"))
     updated = text["updated"].format(when=marathi.when(now, cfg.get("day_parts_mr")))
-    column_help = (cfg.get("glossary_mr") or {}).get("columns") or {}
-    glossary = _glossary(cfg, names)
-    boxes = _boxes(cfg, names)
-    key = _key(cfg)
-    days = cfg["fetch"]["keep_days"]
+    short_when = f"{marathi.short_date(day)}, {part} {marathi.clock(now)}"
     entries = [(d["slug"], d["mr"], text["district_title"].format(district=d["mr"]))
                for d in districts.items]
     if grouped["other"]:
         entries.append(("other", text["other_title"], text["other_title"]))
 
-    index_items, pages = [], 0
+    tiles, pages, all_slugs = [], 0, set()
     for slug, short, title in entries:
         markets = grouped[slug]
-        rows_total = sum(len(v) for v in markets.values())
-        new_total = sum(1 for v in markets.values() for p, _ in v if p.key in changed)
-        parts = []
-        if new_total:
-            parts.append(f'<p class="whats-new">{esc(text["whats_new"].format(count=marathi.number(new_total)))}</p>')
-        if not markets:
-            parts.append(f"<p>{esc(text['no_prices'].format(days=marathi.digits(days)))}</p>")
+        main, crops, slugs = _district_main(short, markets, view, jumps, now, short_when)
+        all_slugs |= slugs
+        if crops:
+            description = page["district_description"].format(
+                district=short, crops=", ".join(crops[:5]))
         else:
-            parts.append(key)
-        for market in sorted(markets, key=lambda m: (names.market(m), m)):
-            # Same crop together (raw name too, so two spellings that share a
-            # Marathi name never interleave), then variety, then grade.
-            rows = sorted(markets[market], key=lambda r: (names.commodity(r[0].commodity),
-                                                          r[0].commodity, r[0].variety, r[0].grade))
-            shown = names.market(market)
-            parts.append(f"<section><h2>{esc(shown)}</h2>")
-            if norm(shown) != norm(market):
-                parts.append(f'<p class="en">{esc(" ".join(market.split()))}</p>')
-            parts.append(_market_table(rows, names, text, changed, jumps, column_help) + "</section>")
-        if markets:
-            parts.append(glossary)
-            parts.append(boxes)
+            description = page["district_description_empty"].format(district=short)
         page_dir = site_dir / slug
         page_dir.mkdir()
         (page_dir / "index.html").write_text(
-            _page(title, "../", updated, "\n".join(parts), text), encoding="utf-8")
+            _page(title, description, "../", "district", main, page), encoding="utf-8")
         pages += 1
-        counts = text["index_counts"].format(markets=marathi.number(len(markets)),
-                                             prices=marathi.number(rows_total))
-        mark = f' <span class="mark">{esc(text["new_mark"])} {esc(marathi.number(new_total))}</span>' if new_total else ""
-        index_items.append(f'<li><a href="{esc(slug)}/">{esc(short)}</a>{mark}<small>{esc(counts)}</small></li>')
+        if markets:
+            tiles.append(f'<li><a class="dc" href="{esc(slug)}/">{esc(short)}</a></li>')
+        else:
+            tiles.append(f'<li><span class="dc off">{esc(short)}<small>{esc(page["no_prices_tile"])}</small>'
+                         f"</span></li>")
 
-    total_new = sum(1 for p, _ in latest.values() if p.key in changed)
-    intro = (f'<p class="whats-new">{esc(text["whats_new"].format(count=marathi.number(total_new)))}</p>'
-             if total_new else "")
+    home = (f'<div class="hero"><h1>{esc(text["site_title"])}</h1>'
+            f'<p class="lead">{esc(page["home_lead"])}</p><p class="muted">{esc(updated)}</p></div>'
+            f'<h2 class="lbl">{esc(page["pick_district"])}</h2>'
+            f'<ul class="dg">{"".join(tiles)}</ul>')
     (site_dir / "index.html").write_text(
-        _page(text["site_title"], "", updated,
-              intro + '<ul class="districts">' + "".join(index_items) + "</ul>", text),
-        encoding="utf-8")
+        _page(text["site_title"], page["home_description"], "", "home", home, page), encoding="utf-8")
+    (site_dir / "style.css").write_text(STYLE + bar_rules() + crop_rules(all_slugs), encoding="utf-8")
     return {"pages": pages, "unknown_districts": sorted(unknown)}
