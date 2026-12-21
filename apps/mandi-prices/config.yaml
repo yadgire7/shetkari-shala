@@ -224,47 +224,74 @@ day_parts_mr:
   - {from: 12, mr: "दुपार"}
   - {from: 18, mr: "संध्याकाळ"}
 
-# Tooltips and the glossary at the foot of each page, from the AGMARKNET
-# terminology glossary (agmarknet-glossary-mr.md).
+# Grade terms the WhatsApp post explains ("FAQ = वाजवी सरासरी प्रत"). The
+# pages use the plainer words under page_mr.grades instead.
 glossary_mr:
   terms:
     "FAQ": {name: "वाजवी सरासरी प्रत (Fair Average Quality)", meaning: "ठरवलेल्या प्रमाणित दर्जाचा माल. हमीभाव याच प्रतीसाठी ठरतो."}
     "Non-FAQ": {name: "वाजवी सरासरीपेक्षा कमी प्रत (Below Fair Average Quality)", meaning: "वाजवी सरासरी दर्जापेक्षा कमी प्रतीचा माल; सहसा कमी भावात विकला जातो."}
     "Local": {name: "स्थानिक", meaning: "स्थानिक किंवा प्रतवारी न केलेला माल."}
-  key:   # shown above the tables on every district page; no tap needed
-    - "FAQ = वाजवी सरासरी प्रत"
-    - "Non-FAQ = सरासरीपेक्षा कमी प्रत"
-    - "प्रचलित भाव = ज्या भावाने सर्वाधिक माल विकला गेला"
-  columns:
-    col_date: "माल बाजारात आला आणि त्याचा भाव ठरला तो दिवस."
-    col_min: "त्या दिवशीचा सर्वात कमी भाव."
-    col_modal: "ज्या भावाने सर्वाधिक माल विकला गेला. हाच भाव तुलनेसाठी वापरा."
-    col_max: "त्या दिवशीचा सर्वात जास्त भाव."
-    col_variety: "वाण: शेतमालाचा प्रकार. प्रत: मालाचा दर्जा."
+
+# Words on the price pages (presentation only; the post uses text_mr).
+# Marathi first, one idea per line, every number with its unit.
+page_mr:
+  brand: "शेतकरी शाळा"
+  nav_label: "हवामान आणि YouTube"
+  nav_weather: "हवामान"
+  footer_line: "शेतकऱ्यांसाठी रोजची उपयोगी माहिती"
+  footer_nav: "शेतकरी शाळेच्या साईट"
+  footer_main: "मुख्य साईट"
+  source: "स्रोत: AGMARKNET. हे घाऊक भाव आहेत; विक्रीपूर्वी बाजार समितीत खात्री करा."
+  home_lead: "तुमच्या जिल्ह्यातील आजचे भाव"
+  home_description: "महाराष्ट्रातील सर्व जिल्ह्यांतील बाजार समित्यांचे आजचे घाऊक बाजारभाव: कांदा, सोयाबीन, कापूस, तूर, गहू आणि इतर पिके, रुपये प्रति क्विंटल."
+  pick_district: "जिल्हा निवडा"
+  no_prices_tile: "भाव नाहीत"
+  district_heading: "{district} जिल्हा"
+  district_description: "{district} जिल्ह्यातील बाजार समित्यांचे आजचे भाव: {crops}. सर्वसाधारण, किमान आणि जास्तीत जास्त भाव, रुपये प्रति क्विंटल."
+  district_description_empty: "{district} जिल्ह्यातील बाजार समित्यांचे आजचे भाव, रुपये प्रति क्विंटल."
+  crumb_label: "तुम्ही इथे आहात"
+  pick_crop: "पीक निवडा"
+  all_crops: "सर्व पिके"
+  more_crops: "आणखी {n} पिके"
+  clear_crop: "सर्व पिके दाखवा"
+  modal_label: "सर्वसाधारण भाव (नेहमीचा भाव)"
+  per_quintal: "/क्विंटल"
+  min: "किमान"
+  max: "जास्तीत जास्त"
+  one_price: "आज एकच भाव"
+  up: "▲ {amount} कालपेक्षा जास्त"
+  down: "▼ {amount} कालपेक्षा कमी"
+  same: "कालइतकाच भाव"
+  older: "{date} चा भाव"
+  any_variety: "सर्व प्रकार"
+  none_today: "आज भाव आलेले नाहीत. बाजार समिती बंद असू शकते."
+  none_today_yet: "आजचे भाव अजून आलेले नाहीत."
+  showing_date: "खाली {date} चे भाव"
+  none_at_all: "कालचे भावही उपलब्ध नाहीत."
+  see_other: "इतर जिल्हे पाहा"
+  see_weather: "हवामान पाहा"
+  # Grades in farmers' words. The official terms are under how_to_read.
+  grades:
+    "FAQ": "चांगली प्रत"
+    "Non-FAQ": "हलकी प्रत"
+    "Local": "स्थानिक"
+  how_title: "भाव कसे वाचायचे?"
+  how_to_read:
+    "सर्वसाधारण भाव": "ज्या भावाने सर्वाधिक माल विकला गेला. विक्रीसाठी हाच भाव पाहा."
+    "किमान / जास्तीत जास्त": "त्या दिवशीचा सर्वात कमी आणि सर्वात जास्त भाव."
+    "▲ / ▼": "कालच्या सर्वसाधारण भावापेक्षा किती वाढला किंवा कमी झाला."
+    "चांगली प्रत (FAQ)": "ठरवलेल्या दर्जाचा माल; हमीभाव याच प्रतीसाठी ठरतो."
+    "हलकी प्रत (Non-FAQ)": "ठरवलेल्या दर्जापेक्षा कमी प्रतीचा माल."
+    "स्थानिक": "प्रतवारी न केलेला स्थानिक माल."
+    "क्विंटल": "१०० किलो. सर्व भाव रुपये प्रति क्विंटल आहेत."
 
 text_mr:
   site_title: "महाराष्ट्र बाजारभाव"
   district_title: "{district} जिल्हा: बाजारभाव"
   other_title: "इतर बाजार"
   updated: "शेवटचे अद्ययावत: {when}"
-  unit_note: "सर्व भाव रु./क्विंटल (१०० किलो). स्रोत: AGMARKNET (data.gov.in)."
-  caution: "हे घाऊक बाजारभाव आहेत. प्रत्यक्ष भाव वाण, प्रत आणि गुणवत्तेवर अवलंबून असतो. विक्रीपूर्वी आपल्या बाजार समितीत खात्री करा."
-  no_prices: "गेल्या {days} दिवसांत या जिल्ह्यातून भाव आलेले नाहीत."
-  whats_new: "मागील अद्यतनानंतर नवीन किंवा बदललेले भाव: {count}"
-  col_crop: "शेतमाल"
-  col_variety: "वाण / प्रत"
-  col_date: "आवक दिनांक"
-  col_min: "किमान भाव"
-  col_modal: "प्रचलित भाव"
-  col_max: "कमाल भाव"
-  col_change: "बदल"
-  new_mark: "नवीन"
-  jump_mark: "असामान्य बदल: बाजारात खात्री करा"
+  jump_mark: "असामान्य बदल, बाजारात खात्री करा"
   all_districts: "सर्व जिल्हे"
-  glossary_title: "शब्दार्थ"
-  tap_hint: "ठिपक्यांनी अधोरेखित शब्दावर टॅप करा: त्याचा अर्थ दिसेल."
-  close: "बंद करा"
-  index_counts: "{markets} बाजार, {prices} भाव"
   post_header: "बाजारभाव अपडेट: {when}"
   post_summary: "{count} नवीन किंवा बदललेले भाव, {districts} जिल्ह्यांतून."
   post_no_change: "मागील अपडेटनंतर नवीन भाव आलेले नाहीत. ताजे भाव:"

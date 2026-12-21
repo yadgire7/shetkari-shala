@@ -11,16 +11,22 @@ from mandi.api import norm
 SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 TEXT_KEYS = (
-    "site_title", "district_title", "other_title", "updated", "unit_note", "caution",
-    "no_prices", "whats_new", "col_crop", "col_variety", "col_date", "col_min",
-    "col_modal", "col_max", "col_change", "new_mark", "jump_mark", "all_districts", "index_counts",
-    "glossary_title", "post_glossary", "tap_hint", "close",
+    "site_title", "district_title", "other_title", "updated", "jump_mark", "all_districts",
+    "post_glossary",
     "post_header", "post_summary", "post_no_change", "post_crop_none", "post_links",
     "post_footer", "post_channel", "post_weather_header", "post_weather_title", "post_weather_storm",
     "post_weather_heavy_rain", "post_weather_rain", "post_weather_heat", "post_weather_wind",
     "post_weather_none", "post_weather_more", "post_weather_link",
 )
-RESERVED_SLUGS = {"other", "style"}
+PAGE_KEYS = (
+    "brand", "nav_label", "nav_weather", "footer_line", "footer_nav", "footer_main", "source",
+    "home_lead", "home_description", "pick_district", "no_prices_tile", "district_heading",
+    "district_description", "district_description_empty", "crumb_label", "pick_crop", "all_crops",
+    "more_crops", "clear_crop", "modal_label", "per_quintal", "min", "max", "one_price", "up",
+    "down", "same", "older", "any_variety", "none_today", "none_today_yet", "showing_date",
+    "none_at_all", "see_other", "see_weather", "how_title",
+)
+RESERVED_SLUGS = {"other", "style", "logo", "favicon"}
 
 
 class ConfigError(ValueError):
@@ -141,6 +147,11 @@ def validate_config(cfg) -> None:
     for key in TEXT_KEYS:
         if key not in text:
             problems.append(f"text_mr.{key} is missing")
+
+    page = cfg.get("page_mr") or {}
+    for key in PAGE_KEYS:
+        if key not in page:
+            problems.append(f"page_mr.{key} is missing")
 
     if problems:
         raise ConfigError("; ".join(problems))

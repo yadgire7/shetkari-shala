@@ -240,7 +240,9 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("▲₹३००", result.post)        # 4400 vs yesterday's 4100
         self.assertIn("*कापूस*", result.post)
         self.assertEqual(result.post.count("🆕"), 2)
-        self.assertIn("नवीन", run.page("nashik"))
+        # The page shows the corrected price and its change from yesterday.
+        self.assertIn("₹४,४००<small>", run.page("nashik"))
+        self.assertIn("▲ ₹३०० कालपेक्षा जास्त", run.page("nashik"))
 
     def test_morning_post_happens_without_changes(self):
         run = Run(self)
@@ -349,9 +351,14 @@ def parse(text):
 
 
 ALLOWED_TAGS = {"html", "head", "meta", "title", "link", "body", "header", "main", "footer",
-                "a", "h1", "h2", "p", "section", "div", "table", "thead", "tbody", "tr",
-                "th", "td", "strong", "span", "small", "ul", "li", "abbr", "details",
-                "summary", "dl", "dt", "dd", "button"}
+                "nav", "a", "img", "h1", "h2", "h3", "p", "b", "i", "section", "div", "span",
+                "small", "ul", "li", "details", "summary", "dl", "dt", "dd"}
+ALLOWED_ATTRS = {"lang", "charset", "name", "content", "http-equiv", "rel", "href", "class", "id",
+                 "type", "src", "alt", "width", "height", "loading", "as", "crossorigin",
+                 "aria-label", "aria-hidden", "aria-current"}
+# The only outside addresses a page may link to. Pages never load anything from outside.
+OUTSIDE_LINKS = {"https://www.shetkarishala.com/", "https://havaman.shetkarishala.com/",
+                 "https://www.youtube.com/@shetkarishalaMH"}
 
 
 class PageSecurityTests(unittest.TestCase):
@@ -367,12 +374,12 @@ class PageSecurityTests(unittest.TestCase):
             self.assertLessEqual(page.tags, ALLOWED_TAGS, path)
             for tag, name, value in page.attrs:
                 self.assertFalse(name.startswith("on"), (path, tag, name))
-                self.assertIn(name, {"lang", "charset", "name", "content", "http-equiv",
-                                     "rel", "href", "class", "colspan", "rowspan", "title", "type", "id",
-                                     "popover", "popovertarget", "popovertargetaction"},
-                              (path, tag, name))
-                if name == "href":
-                    self.assertFalse(re.match(r"^\s*(javascript|data|https?):", value or "", re.I))
+                self.assertIn(name, ALLOWED_ATTRS, (path, tag, name))
+                if name in ("href", "src"):
+                    self.assertFalse(re.match(r"^\s*(javascript|data):", value or "", re.I))
+                    if re.match(r"^\s*(https?:)?//", value or "", re.I):
+                        self.assertEqual(tag, "a", (path, tag, value))
+                        self.assertIn(value, OUTSIDE_LINKS, path)
         self.assertIn("&lt;script&gt;", run.page("nashik"))
 
     def test_every_page_has_csp_and_no_outside_resources(self):
@@ -388,50 +395,175 @@ class PageSecurityTests(unittest.TestCase):
             self.assertEqual(len(csp), 1, path)
             self.assertIn("default-src 'none'", csp[0])
             self.assertIn("form-action 'none'", csp[0])
-            self.assertNotRegex(text, r'(src|href)="(https?:)?//', path)
+            self.assertNotIn("script-src", csp[0])
+            self.assertNotRegex(text, r'(src|href)="(https?:)?//(?!(www|havaman)\.shetkarishala\.com/|www\.youtube\.com/@shetkarishalaMH")', path)
+            for tag, name, value in parse(text).attrs:
+                if tag in ("link", "img") and name in ("href", "src"):
+                    self.assertNotRegex(value, r"^(https?:)?//", path)
             self.assertNotIn("<script", text)
             self.assertNotIn("<form", text)
+            self.assertNotIn("style=", text)   # the CSP would block inline styles
+
+    def test_site_brings_its_own_logo_font_and_stylesheet(self):
+        run = Run(self)
+        run(base_records())
+        site = run.dir / "site"
+        for name in ("style.css", "logo.webp", "favicon.png", "shala-display-900.woff2",
+                     "shala-display-OFL.txt"):
+            self.assertTrue((site / name).is_file(), name)
+        self.assertIn('url("shala-display-900.woff2")', (site / "style.css").read_text(encoding="utf-8"))
+
+
+def cards(page):
+    """Each market card's heading and its rows' text, in page order."""
+    return re.findall(r'<section class="m [^"]*"><div class="mh"><h2>([^<]*)</h2>', page)
+
+
+class CardTests(unittest.TestCase):
+    """One market is one card; one crop and variety is one row with the modal price as hero."""
+
+    def test_market_card_has_modal_price_with_unit_range_and_change(self):
+        run = Run(self)
+        run(base_records(), at="13:00")
+        page = run.page("nashik")
+        self.assertEqual(cards(page), ["लासलगाव"])
+        self.assertIn('<p class="mp">₹४,२५०<small>/क्विंटल</small></p>', page)
+        self.assertIn("किमान ₹३,७५०", page)
+        self.assertIn("जास्तीत जास्त ₹४,७५०", page)
+        self.assertIn('<i class="p10"></i>', page)          # modal halfway between min and max
+        self.assertIn("▲ ₹१५० कालपेक्षा जास्त", page)       # 4,100 yesterday -> 4,250 today
+        self.assertEqual(page.count('class="d"'), 1, "the date is written once per card")
+
+    def test_no_previous_price_means_no_change_chip(self):
+        run = Run(self)
+        run(base_records(), at="13:00")
+        page = run.page("akola")
+        self.assertNotIn("कालपेक्षा", page)
+        self.assertNotIn("कालइतकाच", page)
+        self.assertIn('<p class="st"></p>', page)
+
+    def test_falling_and_unchanged_prices(self):
+        y = TODAY - dt.timedelta(days=1)
+        run = Run(self)
+        run([rec(day=y, modal=4100), rec(modal=3900),
+             rec(market="APMC Akola", district="Akola", commodity="Wheat", day=y, modal=2500),
+             rec(market="APMC Akola", district="Akola", commodity="Wheat", modal=2500)], at="13:00")
+        self.assertIn("▼ ₹२०० कालपेक्षा कमी", run.page("nashik"))
+        self.assertIn("कालइतकाच भाव", run.page("akola"))
+
+    def test_one_price_shows_no_bar(self):
+        run = Run(self)
+        run([rec(modal=4000, lo=4000, hi=4000)], at="13:00")
+        page = run.page("nashik")
+        self.assertIn(CFG["page_mr"]["one_price"], page)
+        self.assertNotIn('class="bar"', page)
+
+    def test_row_from_an_older_day_says_so(self):
+        y = TODAY - dt.timedelta(days=1)
+        run = Run(self)
+        run([rec(modal=4250), rec(commodity="Tomato", variety="Local", day=y, modal=900)], at="13:00")
+        page = run.page("nashik")
+        self.assertIn("२४ नोव्हें चा भाव", page)
+        self.assertEqual(re.findall(r'<p class="d">([^<]*)</p>', page), ["२५ नोव्हें"])
+
+    def test_page_shows_short_devanagari_market_name_only(self):
+        run = Run(self)
+        run(base_records())
+        page = run.page("nashik")
+        self.assertIn("<h2>लासलगाव</h2>", page)
+        self.assertNotIn("APMC", page)
+        self.assertNotIn("कृषी उत्पन्न बाजार समिती", page)
+
+    def test_biggest_market_comes_first(self):
+        run = Run(self)
+        run([rec(market="APMC Nasik", modal=4000),
+             rec(modal=4100), rec(commodity="Tomato", variety="Local", modal=900)], at="13:00")
+        self.assertEqual(cards(run.page("nashik")), ["लासलगाव", "नाशिक"])
+
+
+class CropPickerTests(unittest.TestCase):
+    def records(self):
+        return [rec(modal=4250), rec(commodity="Tomato", variety="Local", modal=900),
+                rec(market="APMC Nasik", modal=4000), rec(market="APMC Nasik", commodity="Soyabean",
+                                                          variety="Yellow", grade="FAQ", modal=4800)]
+
+    def test_chips_link_to_anchors_that_the_stylesheet_filters(self):
+        run = Run(self)
+        run(self.records(), at="13:00")
+        page = run.page("nashik")
+        css = (run.dir / "site" / "style.css").read_text(encoding="utf-8")
+        chips = re.findall(r'<a class="chip ch-([a-z0-9-]+)" href="#k-\1">', page)
+        self.assertEqual(chips[0], "onion", "the crop most markets report comes first")
+        self.assertEqual(set(chips), {"onion", "tomato", "soyabean"})
+        for slug in chips:
+            self.assertIn(f'<span id="k-{slug}" class="tg tgc"></span>', page)
+            self.assertIn(f"body:has(#k-{slug}:target) :is(.r:not(.k-{slug}),.m:not(.h-{slug}))", css)
+            self.assertIn(f'class="tag sb sb-{slug}"', page)   # the sticky bar names the crop
+        self.assertIn('href="#all">' + CFG["page_mr"]["all_crops"], page)
+        self.assertIn('class="m h-onion h-soyabean"', page)
+        self.assertIn('🧅', page)
+
+    def test_one_crop_needs_no_picker(self):
+        run = Run(self)
+        run(base_records())
+        self.assertNotIn('class="pick"', run.page("akola"))
+        self.assertIn('class="ctx"', run.page("akola"))
+
+
+class EmptyStateTests(unittest.TestCase):
+    def test_district_without_any_prices_gets_a_friendly_card_and_links(self):
+        run = Run(self)
+        run(base_records(), at="13:00")
+        page = run.page("gadchiroli")
+        self.assertIn('class="empty"', page)
+        self.assertIn(CFG["page_mr"]["none_today"], page)
+        self.assertIn('href="../"', page)
+        self.assertIn('href="https://havaman.shetkarishala.com/"', page)
+        home = (run.dir / "site" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<span class="dc off">गडचिरोली<small>भाव नाहीत</small></span>', home)
+        self.assertIn('<a class="dc" href="nashik/">नाशिक</a>', home)
+        self.assertNotRegex(home, r"बाजार, .* भाव")   # no "N बाजार · N भाव" counts
+
+    def test_no_prices_today_shows_yesterdays_labelled(self):
+        y = TODAY - dt.timedelta(days=1)
+        run = Run(self)
+        run([rec(day=y, modal=4100), rec(market="APMC Akola", district="Akola",
+                                         commodity="Wheat", modal=2500)], at="16:00")
+        page = run.page("nashik")
+        self.assertIn(CFG["page_mr"]["none_today"], page)
+        self.assertIn("खाली २४ नोव्हें चे भाव", page)
+        self.assertIn("₹४,१००", page)
+        self.assertNotIn('class="empty"', run.page("akola"))
+
+    def test_morning_before_prices_says_not_yet(self):
+        y = TODAY - dt.timedelta(days=1)
+        run = Run(self)
+        run([rec(day=y, modal=4100)], at="07:00")
+        page = run.page("nashik")
+        self.assertIn(CFG["page_mr"]["none_today_yet"], page)
+        self.assertNotIn(CFG["page_mr"]["none_today"], page)
 
 
 class GlossaryTests(unittest.TestCase):
-    def test_grades_get_tooltips_and_pages_get_a_glossary(self):
+    def test_grades_in_plain_words_and_definitions_at_the_bottom(self):
         run = Run(self)
         run(base_records())
         page = run.page("akola")
-        self.assertIn("Fair Average Quality", page)
-        self.assertIn(CFG["glossary_mr"]["columns"]["col_modal"], page)
-        self.assertLessEqual(page.count("Fair Average Quality"), 4, "explanations repeated per row")
-        self.assertIn("<details", page)
-        self.assertIn("प्रचलित भाव", page)
-        self.assertIn("शब्दार्थ", page)
+        self.assertIn("पिवळा · चांगली प्रत", page)
+        self.assertIn(CFG["page_mr"]["modal_label"], page)
+        how = page.index('<details class="how">')
+        self.assertGreater(how, page.rindex('class="mp"'), "definitions come after every price")
+        self.assertLess(how, page.index("<footer"))
+        for term in CFG["page_mr"]["how_to_read"]:
+            self.assertIn(term, page)
 
-    def test_terms_open_a_box_on_tap_and_every_box_exists(self):
+    def test_no_tooltips_popovers_or_instruction_box(self):
         run = Run(self)
         run(base_records())
-        page = parse(run.page("akola"))
-        targets = {v for t, n, v in page.attrs if n == "popovertarget"}
-        boxes = {v for t, n, v in page.attrs if t == "div" and n == "id"}
-        popovers = {v for t, n, v in page.attrs if n == "id"} & {
-            v for t, n, v in page.attrs if t == "div" and n == "id"}
-        self.assertIn("tip-term-faq", targets)
-        self.assertIn("tip-col-col-modal", targets)
-        self.assertLessEqual(targets, boxes, "a tappable word points at a missing box")
-        self.assertTrue(popovers)
-        self.assertTrue(all(re.fullmatch(r"tip-[a-z0-9-]+", b) for b in boxes))
-        text = run.page("akola")
-        self.assertIn('popover>', text)
-        self.assertIn(CFG["glossary_mr"]["terms"]["FAQ"]["meaning"], text)
-        self.assertIn('popovertargetaction="hide"', text)
-
-    def test_key_is_visible_above_the_tables(self):
-        run = Run(self)
-        run(base_records())
-        text = run.page("akola")
-        key_at = text.index('class="key"')
-        self.assertLess(key_at, text.index("<table"))
-        for entry in CFG["glossary_mr"]["key"]:
-            self.assertIn(entry, text)
-        self.assertNotIn('class="key"', run.page("gadchiroli"))   # no prices, no key
+        page = run.page("akola")
+        for gone in ("popover", "<abbr", "<button", 'class="key"', "underline dotted", "टॅप करा"):
+            self.assertNotIn(gone, page)
+        self.assertNotIn("underline dotted", (run.dir / "site" / "style.css").read_text(encoding="utf-8"))
 
     def test_post_explains_faq_and_uses_short_mandi_names(self):
         post_text = Run(self)(base_records()).post
@@ -440,28 +572,55 @@ class GlossaryTests(unittest.TestCase):
         self.assertNotIn("लासलगाव कृषी उत्पन्न बाजार समिती", post_text)
         self.assertIn("२५ नोव्हें २०२६, सकाळ", post_text)
 
-    def test_page_shows_devanagari_market_name_with_english_below(self):
+
+class LayoutTests(unittest.TestCase):
+    def test_nothing_but_the_heading_comes_before_the_prices(self):
         run = Run(self)
         run(base_records())
         page = run.page("nashik")
-        self.assertIn("<h2>लासलगाव कृषी उत्पन्न बाजार समिती</h2>", page)
-        self.assertIn('<p class="en">APMC Lasalgaon</p>', page)
+        first_price = page.index('class="mp"')
+        source = CFG["page_mr"]["source"]
+        self.assertEqual(page.count(source), 1)
+        self.assertGreater(page.index(source), first_price)
+        self.assertGreater(page.index(source), page.index("<footer"))
+        self.assertNotIn("घाऊक", page[:first_price])
 
-
-class HeaderTests(unittest.TestCase):
-    def test_unit_and_caution_come_before_any_price(self):
+    def test_header_footer_and_breadcrumb(self):
         run = Run(self)
         run(base_records())
-        for page in (run.page("nashik"), (run.dir / "site" / "index.html").read_text(encoding="utf-8")):
-            header_end = page.index("</header>")
-            self.assertLess(page.index(CFG["text_mr"]["unit_note"]), header_end)
-            self.assertLess(page.index(CFG["text_mr"]["caution"]), header_end)
-            self.assertNotIn("<footer", page)
-        self.assertLess(run.page("nashik").index("</header>"), run.page("nashik").index("<table"))
+        page = run.page("nashik")
+        header = page[page.index('<header class="top">'):page.index("</header>")]
+        self.assertIn("शेतकरी शाळा", header)
+        self.assertIn('href="https://havaman.shetkarishala.com/"', header)
+        self.assertIn('href="https://www.youtube.com/@shetkarishalaMH"', header)
+        self.assertIn('<a href="../">सर्व जिल्हे</a>', page)
+        self.assertIn("<h1>नाशिक जिल्हा</h1>", page)
+        footer = page[page.index("<footer"):]
+        self.assertIn('href="https://www.shetkarishala.com/"', footer)
+
+    def test_titles_and_marathi_descriptions(self):
+        run = Run(self)
+        run(base_records())
+        page = run.page("nashik")
+        self.assertIn("<title>नाशिक जिल्हा: बाजारभाव</title>", page)
+        self.assertRegex(page, r'<meta name="description" content="नाशिक जिल्ह्यातील [^"]*कांदा')
+        home = (run.dir / "site" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("<title>महाराष्ट्र बाजारभाव</title>", home)
+        self.assertIn('<meta name="description" content="महाराष्ट्रातील', home)
+
+    def test_every_number_on_screen_carries_its_unit(self):
+        run = Run(self)
+        run(base_records(), at="13:00")
+        page = run.page("nashik")
+        self.assertEqual(page.count('class="mp"'), page.count("/क्विंटल</small>"))
+        prices = page[page.index("<main"):page.index('<details class="how">')]
+        for amount in re.findall(r">([^<>]*[०-९][^<>]*)<", prices):
+            if re.search(r"[०-९]{3}", amount) and "नोव्हें" not in amount and ":" not in amount:
+                self.assertIn("₹", amount, amount)
 
 
 class GroupingTests(unittest.TestCase):
-    """One crop with several grades must not read as duplicate rows."""
+    """Every row names its crop, so no cell is ever blank."""
 
     def records(self):
         return [rec(market="APMC Akola", district="Akola", commodity="Red gram/Arhar/Tur(whole)",
@@ -471,13 +630,14 @@ class GroupingTests(unittest.TestCase):
                 rec(market="APMC Akola", district="Akola", commodity="Wheat",
                     variety="Sharbati", grade="FAQ", modal=3950)]
 
-    def test_crop_name_written_once_with_rowspan(self):
+    def test_crop_name_on_every_row_with_a_variety_label(self):
         run = Run(self)
         run(self.records())
         page = run.page("akola")
-        self.assertEqual(page.count('<td class="crop" rowspan="2">तूर</td>'), 1)
-        self.assertEqual(page.count(">तूर<"), 1)
-        self.assertIn('<td class="crop">गहू</td>', page)
+        self.assertEqual(page.count("</span> तूर</h3>"), 2)
+        self.assertIn('<span class="v">सर्व प्रकार · चांगली प्रत</span>', page)
+        self.assertIn('<span class="v">सर्व प्रकार · हलकी प्रत</span>', page)
+        self.assertIn('<span class="v">शरबती · चांगली प्रत</span>', page)
 
     def test_other_variety_is_hidden_but_real_varieties_show(self):
         run = Run(self)
