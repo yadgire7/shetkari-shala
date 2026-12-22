@@ -17,6 +17,8 @@ MARKET_PATTERN = re.compile(
 DIGITS = str.maketrans("0123456789", "०१२३४५६७८९")
 MONTHS = ("जाने", "फेब्रु", "मार्च", "एप्रि", "मे", "जून", "जुलै", "ऑग", "सप्टें",
           "ऑक्टो", "नोव्हें", "डिसें")
+LONG_MONTHS = ("जानेवारी", "फेब्रुवारी", "मार्च", "एप्रिल", "मे", "जून", "जुलै", "ऑगस्ट",
+               "सप्टेंबर", "ऑक्टोबर", "नोव्हेंबर", "डिसेंबर")
 
 
 def digits(value) -> str:
@@ -50,6 +52,10 @@ def short_date(d: dt.date) -> str:
     return f"{digits(d.day)} {MONTHS[d.month - 1]}"
 
 
+def long_date(d: dt.date) -> str:
+    return f"{digits(d.day)} {LONG_MONTHS[d.month - 1]}"
+
+
 def day_part(moment: dt.datetime, parts: list[dict]) -> tuple[dt.date, str]:
     """The date and part-of-day word for a run, e.g. (25 Nov, "सकाळ").
 
@@ -77,13 +83,10 @@ def when(moment: dt.datetime, parts: list[dict] | None = None) -> str:
 
 
 def change(delta: int | None) -> str:
-    if delta is None:
+    """"▲₹१५०" or "▼₹१५०"; nothing when the price is new or did not move."""
+    if not delta:
         return ""
-    if delta > 0:
-        return "🟢▲" + rupees(delta)
-    if delta < 0:
-        return "🔴▼" + rupees(-delta)
-    return "±०"
+    return ("▲" if delta > 0 else "▼") + rupees(abs(delta))
 
 
 class Names:
@@ -101,9 +104,6 @@ class Names:
         self._places = {norm(k): v for k, v in (markets.get("places") or {}).items()}
         self._full = {norm(k): v for k, v in (markets.get("full") or {}).items()}
         self._apmc = markets.get("apmc_suffix") or ""
-        self._hidden = {norm(v) for v in cfg.get("hide_varieties") or []}
-        glossary = cfg.get("glossary_mr") or {}
-        self._terms = {norm(k): (k, v) for k, v in (glossary.get("terms") or {}).items()}
 
     def _get(self, kind: str, value: str) -> str:
         return self._tables[kind].get(norm(value)) or " ".join(str(value).split())
@@ -116,10 +116,6 @@ class Names:
 
     def variety(self, value: str) -> str:
         return self._get("varieties", value) if value else ""
-
-    def kind_values(self, variety: str, grade: str) -> list[str]:
-        """The variety and grade worth showing: "Other" and blanks are left out."""
-        return [v for v in (variety, grade) if v and norm(v) not in self._hidden]
 
     def has_name(self, kind: str, value: str) -> bool:
         """Whether a commodity or variety has a Marathi name in the glossary."""
@@ -144,10 +140,3 @@ class Names:
 
     def market(self, value: str) -> str:
         return self.market_devanagari(value) or " ".join(str(value).split())
-
-    def term(self, value: str) -> tuple[str, dict] | None:
-        """A glossary entry for a grade or variety like FAQ, as (term, entry)."""
-        return self._terms.get(norm(value))
-
-    def terms(self) -> list[tuple[str, dict]]:
-        return list(self._terms.values())

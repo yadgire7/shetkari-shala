@@ -19,7 +19,8 @@ Plan" doc. Phase 0 findings are in
 ```
 Mac (India)  05:45 11:45 17:45 23:45   scripts/fetcher.sh
    fetch from data.gov.in -> push prices.json.gz to the `data` branch
-GitHub       06:00 12:00 18:00 00:00   .github/workflows/prices.yml
+GitHub       06:00 every morning       .github/workflows/prices.yml
+   refresh the weather site (weather.yml), fetch the prices, or else
    read the data branch -> check -> pages -> snapshot (`state` branch) -> email -> publish
 ```
 
@@ -28,29 +29,33 @@ old (WARN after 2 hours, FAIL after 12). If data.gov.in rejects the key on the
 Mac, the error travels with the data and the email says so. To move the fetch
 to an always-on machine in India later, run `scripts/fetcher.sh install` there.
 
-## Weather alerts in the post
+## Weather in the email
 
-The weather site ([yadgire7/havaman](https://github.com/yadgire7/havaman),
-havaman.shetkarishala.com) publishes `alerts.json` every 4 hours, half an hour
-before each price run. Each run downloads it and adds a short block after the
-prices: one line per alert kind (storm, heavy rain, rain likely, heat, strong
-wind) with the districts and how many talukas, most talukas first, at most 8
-districts a line, and a link to the weather pages. Only counts and our own
-district names reach the post. If the file is missing, broken or more than 6
-hours old, the block is left out and the email says why; the run carries on.
-Settings: `weather_alerts` in `config.yaml`; `--no-weather` skips it.
+Weather and prices run together: the 06:00 run first refreshes the weather site
+([apps/havaman](../havaman), havaman.shetkarishala.com), then reads its
+`alerts.json` and sends one email with both. The weather message has one line
+per alert kind (storm, heavy rain, rain likely, heat, strong wind) with the
+districts and how many talukas, most talukas first, at most 8 districts a line,
+and a link to the weather pages; with no alerts it says so in one line. Only
+counts and our own district names reach the message. If the weather refresh
+fails and the last alerts are missing, broken or more than 6 hours old, the
+email says the weather was not checked, and the prices still go out. If the
+prices fail, the weather still goes out. Settings: `weather_alerts` in
+`config.yaml`; `--no-weather` skips it.
 
-**The admin chooses what to post.** Each email offers up to three ready-to-paste
-messages, numbered, each between its own markers:
+**The admin chooses what to post.** Each email holds two ready-to-paste
+messages, each between its own markers. To post both, paste both.
 
-1. **Weather only**: the alert block and the weather link. Offered on every run
-   with fresh alerts, even when no price changed.
-2. **Mandi prices only**: the price post without the weather block.
-3. **Both**: the price post with the weather block.
+1. **Prices**: one line per headline crop, dearest market first, with ▲▼ when a
+   price moved. The variety shows only where a market has two, and a date only
+   if it differs from the heading. Crops without a price are left out. Written
+   by the 06:00 run, and by a run started by hand if there are new prices or
+   "post now" is ticked.
+2. **Weather**: the alerts, or one line saying there are none.
 
-Prices and both appear when a price post is due (new prices, the first run
-after 06:00, or `--now`). The admin's note goes into all of them. Each message
-is also saved as `out/post-<time>-<weather|prices|both>.txt`.
+The admin's note goes into the prices message, or into the weather message
+when there is no prices message. Each message is also saved as
+`out/post-<time>-<prices|weather>.txt`.
 
 ## What one run does
 
@@ -63,12 +68,12 @@ is also saved as `out/post-<time>-<weather|prices|both>.txt`.
    find new and corrected prices, and flags any price that jumped 3× up or down.
 4. Rebuilds the site: an index plus one Marathi page per district (35, because
    AGMARKNET reports Mumbai City and Suburban as one district).
-5. Writes the WhatsApp post if anything is new or changed, on the first run
-   after 06:00 IST, or when the admin asks with `--now`. Runs are named by part
-   of day and time (सकाळ ६:००, दुपार १२:००, संध्याकाळ ६:००), the post links to
-   the district pages and the channel, and changes are marked 🟢▲ up and 🔴▼ down.
-6. Saves the snapshot and sends one email: OK, WARN or FAIL, with the post
-   inside. If the run crashes, it still sends a FAIL email.
+5. Writes the WhatsApp messages: always in the day's first run after 06:00 IST,
+   and in runs started by hand if anything changed or the admin asks with `--now`.
+6. Saves the snapshot and sends one short email with the messages inside. The
+   subject says ✅ (fine), ⚠️ (please check) or ❌ (failed), and problems come
+   first. Record counts and other routine details are only in the run log. If
+   the run crashes, it still sends an ❌ email.
 
 ## Commands
 
@@ -123,10 +128,10 @@ saved file (what GitHub does).
 ./.venv/bin/python -m unittest discover -s tests
 ```
 
-Runs the 95 tests, with no network or key needed.
+Runs the tests, with no network or key needed.
 
 Every run saves its email as `out/email-<time>.eml` and its post as
-`out/post-<time>.txt`, and adds one line to `out/runs.tsv`: prices fetched,
+`out/post-<time>-<prices|weather>.txt`, and adds one line to `out/runs.tsv`: prices fetched,
 accepted and rejected, how many are for today and yesterday, districts with
 today's prices, tracked mandis with none, what changed, and whether the email
 went. Exit code 1 means the run failed or the email could not be sent.
@@ -151,7 +156,8 @@ export DATA_GOV_IN_API_KEY="$(sed -n 's/^DATA_GOV_IN_API_KEY=//p' .env)"
 
 Everything that might change lives in `config.yaml`:
 
-- `schedule.every_hours` (6) and `schedule.first_run_ist` (06:00), and `day_parts_mr`
+- `schedule`: the daily post's time (06:00 IST), how long to keep trying if the
+  prices are not out yet (until 09:00) and how often (10 minutes); and `day_parts_mr`
 - `headline_crops`: the crops in each post (cotton, soybean, onion, wheat, tur)
 - `mandis`: the tracked mandis whose headline crops appear in the post
 - `districts`: one page each, with AGMARKNET's spelling, aliases and Marathi name
@@ -213,9 +219,12 @@ scrubs both secrets from every email and error message it writes.
 
 Two workflows do the work:
 
-- `.github/workflows/prices.yml` runs the pipeline at 06:00, 12:00, 18:00 and
-  00:00 IST (the tests fail if its schedule stops matching `config.yaml`), or
-  by hand from the Actions tab with "post now" and a note. It keeps the
+- `.github/workflows/prices.yml` runs the pipeline once every morning at 06:00
+  IST, or by hand from the Actions tab with "post now" and a note. GitHub starts
+  scheduled runs hours late, so five attempts are scheduled between 01:47 and
+  09:47 IST: the first to start waits for 06:00 and posts, and the others stop
+  without an email (GitHub may list some as cancelled). A failed morning is
+  tried again by the next attempt. It keeps the
   snapshot on a separate `state` branch, so `main` only changes through
   reviewed pull requests, and publishes `site/` to GitHub Pages.
 - `.github/workflows/tests.yml` runs the tests on every pull request, with a

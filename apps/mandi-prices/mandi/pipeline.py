@@ -33,8 +33,8 @@ class Result:
     warnings: list[str] = field(default_factory=list)
     info: list[str] = field(default_factory=list)
     stats: dict = field(default_factory=dict)  # one line of the run log (runs.tsv)
-    # Ready-to-paste messages, in the order the email shows them:
-    # "weather" (alerts only), "prices" (no weather), "both" (prices + weather).
+    to_fix: list[str] = field(default_factory=list)  # names still shown in English
+    # Ready-to-paste messages, in the order the email shows them: "prices", "weather".
     posts: dict[str, str] = field(default_factory=dict)
 
 
@@ -146,12 +146,18 @@ def run(cfg: dict, source: Callable[[dt.date], list[dict]], opts: Options) -> Re
     now = opts.now.astimezone(IST)
     today = now.date()
 
+    # The weather goes out with the prices, and also when the prices fail.
+    note = clean_note(opts.note)
+    weather_lines = weather_alerts.post_lines(opts.weather, cfg, today)
+    if weather_lines:
+        result.posts["weather"] = post.build_weather_post(weather_lines, note)
+
     try:
         records = source(today)
     except ApiError as err:
         result.status = "FAIL"
         result.summary.append(api_failure_reason(err))
-        result.summary.append("Nothing was posted, and the pages and snapshot were left as they were.")
+        result.summary.append("The website keeps the last prices.")
         result.warnings.append(str(err))
         return result
     result.info.append(f"Records fetched: {len(records)}")
@@ -171,7 +177,7 @@ def run(cfg: dict, source: Callable[[dt.date], list[dict]], opts: Options) -> Re
         result.warnings += [f"Rejected: {r}" for r in rejects]
     if not prices:
         result.status = "FAIL"
-        result.summary.append("No usable prices this run. Nothing was posted.")
+        result.summary.append("No usable prices came in. The website keeps the last prices.")
         return result
 
     snap = state.load(opts.state_path)
@@ -200,17 +206,18 @@ def run(cfg: dict, source: Callable[[dt.date], list[dict]], opts: Options) -> Re
     names = marathi.Names(cfg)
     unnamed = sorted({p.market for p, _ in latest.values() if names.market_devanagari(p.market) is None})
     if unnamed:
-        result.info.append(f"Markets shown in English (no Devanagari name yet, add to "
-                           f"names_markets_mr.yaml): {len(unnamed)}: " + "; ".join(unnamed[:10]))
+        result.info.append("Markets shown in English (add to names_markets_mr.yaml): " + "; ".join(unnamed))
+        result.to_fix += unnamed
     shown = [p for p, _ in latest.values()]
+    grades = {norm(g) for g in cfg["page_mr"].get("grades") or {}}
     for kind, field_name, label in (("commodities", "commodity", "Produce"),
                                     ("varieties", "variety", "Varieties")):
         missing = sorted({getattr(p, field_name) for p in shown if getattr(p, field_name)
                           and not names.has_name(kind, getattr(p, field_name))
-                          and not names.term(getattr(p, field_name))})
+                          and norm(getattr(p, field_name)) not in grades})
         if missing:
-            result.info.append(f"{label} shown in English (add to names_produce_mr.yaml): "
-                               f"{len(missing)}: " + "; ".join(missing[:15]))
+            result.info.append(f"{label} shown in English (add to names_produce_mr.yaml): " + "; ".join(missing))
+            result.to_fix += missing
     built = pages.build_site(opts.site_dir, cfg, names, latest, changed_keys, jumps, now)
     result.info.append(f"Pages built: {built['pages']}")
     for district in built["unknown_districts"]:
@@ -227,32 +234,32 @@ def run(cfg: dict, source: Callable[[dt.date], list[dict]], opts: Options) -> Re
                                f"{cfg['fetch']['keep_days']} days")
 
     changed_districts = {p.series[0] for p in merged.values() if p.key in changed_keys}
-    first = is_first_run_window(now, cfg["schedule"]["first_run_ist"]) and \
-        snap.last_post_date != today.isoformat()
+    morning = is_first_run_window(now, cfg["schedule"]["first_run_ist"])
+    first = morning and snap.last_post_date != today.isoformat()
     want_post = bool(changed_keys) or first or opts.force_post
-    weather_lines = weather_alerts.post_lines(opts.weather, cfg)
-    note = clean_note(opts.note)
-    if weather_lines:          # the weather message is offered on every run with fresh alerts
-        result.posts["weather"] = post.build_weather_post(cfg, now, weather_lines, note)
     if want_post:
-        prices = lambda weather: post.build_post(cfg, names, latest, changed_keys, len(changed_keys),
-                                                 len(changed_districts), now, note, jumps, weather=weather)
-        result.posts["prices"] = prices(())
-        if weather_lines:
-            result.posts["both"] = prices(weather_lines)
-        result.post = result.posts.get("both") or result.posts["prices"]
-    result.summary.append(
-        f"{len(new)} new and {len(changed)} corrected prices from {len(changed_districts)} districts."
-        if changed_keys else ("First run: baseline saved." if not snap.exists
-                              else "Nothing new since the last run."))
+        result.post = post.build_post(cfg, names, latest, now, note, jumps)
+        result.posts = {"prices": result.post}
+        if weather_lines:      # the note is already in the prices message
+            result.posts["weather"] = post.build_weather_post(weather_lines)
+    if changed_keys:
+        counts = [f"{len(new):,} new" if new else "", f"{len(changed):,} corrected" if changed else ""]
+        result.summary.append(f"{' and '.join(c for c in counts if c)} price{'s' * (len(changed_keys) != 1)}, "
+                              f"{len(changed_districts)} district{'s' * (len(changed_districts) != 1)}.")
+    elif not snap.exists:
+        result.summary.append("First run: baseline saved.")
+    elif want_post:
+        result.summary.append("No new prices. " + ("First message of the day." if first
+                                                   else "You asked for this message."))
+    else:
+        result.summary.append("No new prices." if result.posts else "Nothing new. Nothing to post.")
     result.stats.update(new=len(new), corrected=len(changed), jumps=len(jumps & {
         p.series for p in merged.values() if p.key in changed_keys}),
         tracked_empty=tracked_empty, post="yes" if want_post else "no")
-    if want_post and not changed_keys:
-        result.summary.append("Posting anyway: " + ("first run of the day." if first else "the admin asked for a post."))
 
     if opts.save_state:
-        last_post = today.isoformat() if want_post else snap.last_post_date
+        # A post the admin makes before 06:00 does not replace the morning's.
+        last_post = today.isoformat() if want_post and morning else snap.last_post_date
         state.save(opts.state_path, merged, last_post, now)
     if result.status != "FAIL" and result.warnings:
         result.status = "WARN"

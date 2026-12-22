@@ -24,16 +24,23 @@ import datetime as dt
 import json
 import os
 import sys
+import time
 import traceback
 from pathlib import Path
 
-from mandi import fetched, mirror, notify, pipeline, summary, weather_alerts
+from mandi import fetched, mirror, notify, pipeline, state, summary, weather_alerts
 from mandi.api import ApiError, Client, canonical, load_api_key, parse_date
 from mandi.config import load_config
 
 HERE = Path(__file__).resolve().parent
 LOG_COLUMNS = ("run_ist", "status", "fetched", "accepted", "rejected", "today", "yesterday",
                "districts_today", "tracked_empty", "new", "corrected", "jumps", "post", "email")
+
+
+def run_time(args) -> dt.datetime:
+    """Now in IST, or the pretend time from --at."""
+    return dt.datetime.fromisoformat(args.at).replace(tzinfo=pipeline.IST) if args.at \
+        else dt.datetime.now(pipeline.IST)
 
 
 def read_dotenv(path: Path) -> dict:
@@ -75,6 +82,9 @@ def parse_args(argv):
                    help="only fetch from data.gov.in and save the raw data (or the error) to FILE")
     p.add_argument("--from-fetched", type=Path, metavar="FILE",
                    help="a real run from data another machine fetched, with checks on its age")
+    p.add_argument("--scheduled", action="store_true",
+                   help="the daily run: with --fetch-only, keep trying until the prices are out; "
+                        "with --from-fetched, do nothing if today's post was already made")
     p.add_argument("--no-weather", action="store_true",
                    help="leave the weather alerts out of the post (no download)")
     p.add_argument("--source", choices=("auto", "datagovin", "mirror"), default="auto",
@@ -108,9 +118,8 @@ def append_log(path: Path, row: dict) -> None:
 
 def send_test_email(env: dict) -> int:
     now = dt.datetime.now(pipeline.IST)
-    report = notify.Report(status="TEST", when=now.strftime("%d %b %Y %H:%M IST"), summary=[
-        "A test email from the mandi price pipeline. If you can read this, the mail settings work.",
-        "No prices were fetched and nothing was posted."])
+    report = notify.Report(status="TEST", when=notify.stamp(now), summary=[
+        "The mail settings work. This is only a test: no prices were fetched."])
     try:
         notify.send(report, env)
     except Exception as err:
@@ -150,9 +159,11 @@ def build_source(args, cfg: dict, env: dict, notes: list[str]):
 
 
 def fetch_only(args, env: dict) -> int:
-    """Fetch today's window and save it for another machine to process. No pages, no email."""
-    now = dt.datetime.fromisoformat(args.at).replace(tzinfo=pipeline.IST) if args.at \
-        else dt.datetime.now(pipeline.IST)
+    """Fetch today's window and save it for another machine to process. No pages, no email.
+
+    With --scheduled, an empty or failed answer is tried again until give_up_ist:
+    some mornings yesterday's prices come out after 06:00.
+    """
     cfg = load_config(args.config)
     notes: list[str] = []
     try:
@@ -160,11 +171,23 @@ def fetch_only(args, env: dict) -> int:
     except RuntimeError as err:
         print(str(err), file=sys.stderr)
         return 1
-    try:
-        records = source(now.date())
-    except ApiError as err:
-        fetched.write(args.fetch_only, now, error=err)
-        print(notify.scrub(f"Fetch FAILED, error saved for the run email: {err}", env), file=sys.stderr)
+    wait = dt.timedelta(minutes=cfg["schedule"]["retry_minutes"])
+    while True:
+        now, records, error = run_time(args), [], None
+        try:
+            records = source(now.date())
+        except ApiError as err:
+            error = err
+        rejected = getattr(error, "status", None) in (401, 403)      # waiting will not fix the key
+        if records or rejected or not args.scheduled \
+                or f"{now + wait:%H:%M}" > cfg["schedule"]["give_up_ist"]:
+            break
+        print(notify.scrub(f"{now:%H:%M} IST: no prices yet ({error or 'empty answer'}); "
+                           f"trying again in {wait.seconds // 60} minutes.", env), flush=True)
+        time.sleep(wait.total_seconds())
+    if error:
+        fetched.write(args.fetch_only, now, error=error)
+        print(notify.scrub(f"Fetch FAILED, error saved for the run email: {error}", env), file=sys.stderr)
         return 1
     fetched.write(args.fetch_only, now, records)
     short = summary.concise_summary(records, cfg, now.date())
@@ -185,15 +208,15 @@ def main(argv=None, environ=os.environ) -> int:
         return send_test_email(env)
     if args.fetch_only:
         return fetch_only(args, env)
-    if args.at:
-        now = dt.datetime.fromisoformat(args.at).replace(tzinfo=pipeline.IST)
-    else:
-        now = dt.datetime.now(pipeline.IST)
-    report = notify.Report(status="FAIL", when=now.strftime("%d %b %Y %H:%M IST"),
+    now = run_time(args)
+    report = notify.Report(status="FAIL", when=notify.stamp(now),
                            log_url=notify.log_url(env), tag="SHADOW" if args.shadow else "")
     stats: dict = {}
     try:
         cfg = load_config(args.config)
+        if args.scheduled and state.load(args.state).last_post_date == now.date().isoformat():
+            print("Today's post was already made: nothing to do.")
+            return 0
         if args.from_file:
             source = file_source(args.from_file, cfg)
         elif args.from_fetched and not args.from_fetched.exists():
@@ -214,29 +237,31 @@ def main(argv=None, environ=os.environ) -> int:
             alerts, weather_note = None, "Weather alerts not read (dry run or --no-weather)."
         else:
             alerts, weather_note = weather_alerts.load(cfg, now)
+            if alerts is None and (cfg.get("weather_alerts") or {}).get("url"):
+                report.notes.append(weather_note)   # an alert may exist that nobody saw
         result = pipeline.run(cfg, source, pipeline.Options(
             now=now, site_dir=args.site, state_path=args.state,
             force_post=args.now, note=args.note, weather=alerts))
         result.info.append(weather_note)
         report.status = "WARN" if result.status == "OK" and report.warnings else result.status
-        report.post, report.posts, report.summary = result.post, result.posts, result.summary
+        report.posts, report.summary, report.to_fix = result.posts, result.summary, result.to_fix
         report.warnings += result.warnings
         report.info = result.info
         stats = result.stats
     except Exception as err:  # the email must still go out
         report.status = "FAIL"
-        report.summary = ["The run stopped before finishing. Nothing was posted."]
+        report.summary = ["The run stopped before finishing. No prices message this time."]
         report.warnings.append(notify.scrub(f"{type(err).__name__}: {err}", env))
         print(notify.scrub(traceback.format_exc(), env), file=sys.stderr)
 
     if args.shadow:
-        report.summary.insert(0, "SHADOW RUN (trial week): check this email, but do not post it to the channel.")
+        report.summary.insert(0, "SHADOW RUN (trial): check this email, but do not post it to the channel.")
     stamp = now.strftime("%Y%m%d-%H%M")
     saved = notify.save(report, args.out / f"email-{stamp}.eml", env)
     for kind, text in report.posts.items():
         (args.out / f"post-{stamp}-{kind}.txt").write_text(text, encoding="utf-8")
     print(notify.scrub(notify.subject(report), env))
-    print(notify.scrub(notify.body(report), env))
+    print(notify.scrub(notify.body(report, full=True), env))
 
     email, code = "saved", 1 if report.status == "FAIL" else 0
     if args.dry_run or args.no_email:
@@ -252,6 +277,8 @@ def main(argv=None, environ=os.environ) -> int:
         except Exception as err:
             email, code = "send failed", 1
             print(notify.scrub(f"Email NOT sent: {type(err).__name__}: {err}", env), file=sys.stderr)
+            if report.posts:
+                state.forget_post(args.state)
     log_dir = args.out / "dry-run" if args.dry_run else args.out
     append_log(log_dir / "runs.tsv", {**stats, "run_ist": now.strftime("%Y-%m-%d %H:%M"),
                                       "status": report.status, "email": email})

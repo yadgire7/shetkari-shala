@@ -1,8 +1,8 @@
 #!/bin/sh
 # The laptop's job while GitHub cannot reach data.gov.in (it refuses servers
 # outside India): fetch the prices at 05:45, 11:45, 17:45 and 23:45, and push
-# them to the `data` branch. GitHub's scheduled run at 06:00, 12:00, 18:00 and
-# 00:00 does everything else: checks, pages, snapshot and the email.
+# them to the `data` branch. GitHub's scheduled run at 06:00 IST uses them if
+# its own fetch fails, and does everything else: checks, pages, snapshot and the email.
 #
 #   scripts/fetcher.sh install     start the schedule (replaces the shadow-run one)
 #   scripts/fetcher.sh uninstall   stop it and remove it

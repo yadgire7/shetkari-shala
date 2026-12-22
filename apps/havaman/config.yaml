@@ -12,7 +12,7 @@ weather:
   pause_seconds: 15            # between requests: stays under 600 calls a minute
   every_hours: 4               # how often the forecast refreshes
   first_run_ist: "01:30"       # then every 4 h: 05:30, 09:30, 13:30, 17:30, 21:30,
-                               # each 30 min before a price run (06, 12, 18, 00)
+                               # and once more in the 06:00 price run
 
 # Alerts for the next hours, by fixed rules. Heavy rain follows IMD's
 # "heavy rainfall" mark (64.5 mm in a day).

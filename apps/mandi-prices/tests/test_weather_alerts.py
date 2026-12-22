@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
 from mandi import weather_alerts as wa  # noqa: E402
+from mandi.api import ApiError  # noqa: E402
 from test_pipeline import CFG, IST, Run, base_records  # noqa: E402
 
 NOW = dt.datetime(2026, 11, 26, 12, 0, tzinfo=IST)
@@ -83,8 +84,8 @@ class PostBlockTests(unittest.TestCase):
 
     def test_block_lists_districts_with_taluka_counts_most_serious_first(self):
         lines = wa.post_lines(self.alerts({"latur": {"rain": ["a", "b", "c"]},
-                                           "beed": {"rain": ["a"], "storm": ["b"]}}), CFG)
-        self.assertEqual(lines[0], f"*{self.text['post_weather_title']}*")
+                                           "beed": {"rain": ["a"], "storm": ["b"]}}), CFG, NOW.date())
+        self.assertEqual(lines[0], "*हवामान इशारा, २६ नोव्हेंबर* (पुढील २४ तास, कंसात तालुके)")
         self.assertEqual(lines[1], f"{self.text['post_weather_storm']}: बीड (१)")
         self.assertEqual(lines[2], f"{self.text['post_weather_rain']}: लातूर (३), बीड (१)")
         self.assertEqual(lines[-1], self.text["post_weather_link"].format(
@@ -92,53 +93,77 @@ class PostBlockTests(unittest.TestCase):
 
     def test_long_lists_are_cut_with_a_count(self):
         many = {d["slug"]: {"rain": ["x"]} for d in CFG["districts"][:12]}
-        line = wa.post_lines(self.alerts(many), CFG)[1]
+        line = wa.post_lines(self.alerts(many), CFG, NOW.date())[1]
         self.assertEqual(line.count("("), CFG["weather_alerts"]["max_districts"])
         self.assertIn(self.text["post_weather_more"].format(n="४"), line)
 
     def test_quiet_weather_says_so_and_missing_alerts_add_nothing(self):
-        lines = wa.post_lines(self.alerts({}), CFG)
-        self.assertEqual(lines[1], self.text["post_weather_none"])
-        self.assertEqual(wa.post_lines(None, CFG), [])
+        lines = wa.post_lines(self.alerts({}), CFG, NOW.date())
+        self.assertEqual(lines[0], "*हवामान, २६ नोव्हेंबर:* पुढील २४ तासांत विशेष इशारा नाही.")
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(wa.post_lines(None, CFG, NOW.date()), [])
 
     def test_no_text_from_the_file_reaches_the_post(self):
         alerts = self.alerts({"latur": {"rain": ["<b>BUY NOW http://spam.example</b>"]}})
-        joined = "\n".join(wa.post_lines(alerts, CFG))
+        joined = "\n".join(wa.post_lines(alerts, CFG, NOW.date()))
         self.assertNotIn("spam", joined)
         self.assertNotIn("BUY", joined)
 
-    def test_block_sits_after_the_prices_and_before_the_links(self):
-        alerts = self.alerts({"latur": {"rain": ["ausa"]}})
-        result = Run(self)(base_records(), at="12:00", weather=alerts)
-        post = result.post
-        self.assertLess(post.index("*तूर*"), post.index(self.text["post_weather_title"]))
-        self.assertLess(post.index(self.text["post_weather_title"]), post.index(self.text["post_footer"]))
-        self.assertNotIn(self.text["post_weather_title"], Run(self)(base_records(), at="12:00").post)
-
-
 
 class MessageChoiceTests(unittest.TestCase):
-    """The admin can paste weather only, prices only, or both."""
+    """The admin can paste prices, weather, or one after the other."""
     text = CFG["text_mr"]
+    TITLE = "*हवामान इशारा"
 
-    def alerts(self):
-        return wa.parse(body({"latur": {"rain": ["ausa", "udgir"]}}), SLUGS)
+    def alerts(self, districts=None):
+        return wa.parse(body({"latur": {"rain": ["ausa", "udgir"]}} if districts is None else districts), SLUGS)
 
-    def test_three_versions_when_prices_and_alerts_are_ready(self):
+    def test_prices_and_alert_are_separate_and_repeat_nothing(self):
         posts = Run(self)(base_records(), at="12:00", weather=self.alerts(), note="नवीन व्हिडिओ").posts
-        self.assertEqual(list(posts), ["weather", "prices", "both"])
-        title, crop = self.text["post_weather_title"], "*तूर*"
-        self.assertIn(title, posts["weather"])
-        self.assertNotIn(crop, posts["weather"])
-        self.assertTrue(posts["weather"].startswith(self.text["post_weather_header"].split("{")[0]))
-        self.assertIn(crop, posts["prices"])
-        self.assertNotIn(title, posts["prices"])
-        self.assertIn(crop, posts["both"])
-        self.assertIn(title, posts["both"])
-        for kind, text in posts.items():
-            with self.subTest(kind):
-                self.assertIn("नवीन व्हिडिओ", text)
-                self.assertTrue(text.rstrip().endswith(self.text["post_channel"]))
+        self.assertEqual(list(posts), ["prices", "weather"])
+        self.assertIn("*तूर:*", posts["prices"])
+        self.assertNotIn(self.TITLE, posts["prices"])
+        self.assertTrue(posts["weather"].startswith(self.TITLE))
+        self.assertNotIn("*तूर:*", posts["weather"])
+        lines = [set(filter(None, text.splitlines())) for text in posts.values()]
+        self.assertEqual(lines[0] & lines[1], set())
+        self.assertIn("नवीन व्हिडिओ", posts["prices"])
+
+    def test_quiet_weather_is_still_in_the_email(self):
+        posts = Run(self)(base_records(), at="12:00", weather=self.alerts({})).posts
+        self.assertEqual(list(posts), ["prices", "weather"])
+
+    def test_weather_goes_out_when_the_prices_fail(self):
+        def broken(today):
+            raise ApiError("HTTP 503: down", 503)
+        for source in (broken, []):
+            result = Run(self)(source, weather=self.alerts(), note="नवीन व्हिडिओ")
+            self.assertEqual((result.status, list(result.posts)), ("FAIL", ["weather"]))
+            self.assertIn("नवीन व्हिडिओ", result.posts["weather"])
+
+    def test_note_goes_with_the_alert_when_there_is_no_prices_message(self):
+        run = Run(self)
+        run(base_records(), at="07:00")
+        result = run(base_records(), at="13:00", weather=self.alerts(), note="नवीन व्हिडिओ")
+        self.assertIn("नवीन व्हिडिओ", result.posts["weather"])
+        self.assertEqual(result.summary, ["No new prices."])
+
+    def test_email_says_when_alerts_could_not_be_checked(self):
+        import tempfile
+        from unittest import mock
+        import fetch_mandi_prices
+        from mandi import fetched
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            fetched.write(tmp / "p.json.gz", NOW - dt.timedelta(minutes=10), base_records())
+            with mock.patch.object(wa, "load", return_value=(None, "Weather not checked: x")), \
+                    mock.patch("sys.stdout"), mock.patch("sys.stderr"), \
+                    mock.patch.object(fetch_mandi_prices.notify, "save") as save:
+                fetch_mandi_prices.main(["--from-fetched", str(tmp / "p.json.gz"), "--no-email",
+                                         "--at", "2026-11-26T12:00", "--out", str(tmp),
+                                         "--site", str(tmp / "site"), "--state", str(tmp / "s.json")],
+                                        environ={})
+        self.assertEqual(save.call_args.args[0].notes, ["Weather not checked: x"])
 
     def test_no_alerts_means_prices_only(self):
         posts = Run(self)(base_records(), at="12:00").posts
@@ -166,7 +191,7 @@ class MessageChoiceTests(unittest.TestCase):
                                          "--site", str(tmp / "site"), "--state", str(tmp / "s.json")],
                                         environ={})
             names = sorted(f.name.split("-")[-1] for f in (tmp / "out").glob("post-*.txt"))
-        self.assertEqual(names, ["both.txt", "prices.txt", "weather.txt"])
+        self.assertEqual(names, ["prices.txt", "weather.txt"])
 
 
 if __name__ == "__main__":

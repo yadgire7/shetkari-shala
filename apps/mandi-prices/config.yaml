@@ -12,12 +12,14 @@
 
 state: Maharashtra
 
-# How often the pipeline runs. GitHub reads its schedule only from the
-# workflow file, so Phase 3 adds a test that fails if the cron line there
-# does not match these values.
+# One scheduled run a day posts at this time. Prices come out a day late (each
+# morning brings yesterday's), so more runs a day would find nothing new.
+# GitHub reads its schedule only from .github/workflows/prices.yml; a test
+# fails if the times there stop fitting these.
 schedule:
-  every_hours: 6          # 6 -> 06:00, 12:00, 18:00 and 00:00 IST
-  first_run_ist: "06:00"  # this run always produces a post
+  first_run_ist: "06:00"  # the daily post; a run that starts earlier waits for it
+  give_up_ist: "09:00"    # until then, keep trying if the prices are not out yet
+  retry_minutes: 10
 
 # Crops shown in the WhatsApp post, at every tracked mandi that reports them,
 # with every variety the API returns. The district pages show all crops.
@@ -41,8 +43,7 @@ crops:
 
 # Pairs marked "gap" reported no price between 19 and 25 Nov 2026. They stay
 # until you decide to drop them or move them to a market that reports them
-# (options in docs/phase0-findings.md). Until then, the post lists them as
-# not available.
+# (options in docs/phase0-findings.md). The post leaves out what has no price.
 mandis:
   - key: lasalgaon
     mr: "लासलगाव"   # short name for the post
@@ -118,9 +119,10 @@ fetch:
   days: 2        # days fetched, counting today: 2 = today (t) and yesterday (t-1)
   keep_days: 2   # days kept and shown, counting today: 2 = only t and t-1
 
-# Weather alerts in the post, from the weather site (yadgire7/havaman), which
-# publishes alerts.json every 4 hours. Only counts and our own district names
-# reach the post. Old or unreadable alerts are left out, never fatal.
+# The weather message, from the weather site (apps/havaman). The price run
+# refreshes that site first, then reads its alerts.json. Only counts and our own
+# district names reach the message. Old or unreadable alerts are left out, never
+# fatal.
 weather_alerts:
   url: "https://havaman.shetkarishala.com/alerts.json"   # empty switches it off
   page_url: "https://havaman.shetkarishala.com/"
@@ -224,15 +226,8 @@ day_parts_mr:
   - {from: 12, mr: "दुपार"}
   - {from: 18, mr: "संध्याकाळ"}
 
-# Grade terms the WhatsApp post explains ("FAQ = वाजवी सरासरी प्रत"). The
-# pages use the plainer words under page_mr.grades instead.
-glossary_mr:
-  terms:
-    "FAQ": {name: "वाजवी सरासरी प्रत (Fair Average Quality)", meaning: "ठरवलेल्या प्रमाणित दर्जाचा माल. हमीभाव याच प्रतीसाठी ठरतो."}
-    "Non-FAQ": {name: "वाजवी सरासरीपेक्षा कमी प्रत (Below Fair Average Quality)", meaning: "वाजवी सरासरी दर्जापेक्षा कमी प्रतीचा माल; सहसा कमी भावात विकला जातो."}
-    "Local": {name: "स्थानिक", meaning: "स्थानिक किंवा प्रतवारी न केलेला माल."}
-
-# Words on the price pages (presentation only; the post uses text_mr).
+# Words on the price pages (presentation only; the post uses text_mr,
+# and only the grade words from here).
 # Marathi first, one idea per line, every number with its unit.
 page_mr:
   brand: "शेतकरी शाळा"
@@ -292,21 +287,17 @@ text_mr:
   updated: "शेवटचे अद्ययावत: {when}"
   jump_mark: "असामान्य बदल, बाजारात खात्री करा"
   all_districts: "सर्व जिल्हे"
-  post_header: "बाजारभाव अपडेट: {when}"
-  post_summary: "{count} नवीन किंवा बदललेले भाव, {districts} जिल्ह्यांतून."
-  post_no_change: "मागील अपडेटनंतर नवीन भाव आलेले नाहीत. ताजे भाव:"
-  post_crop_none: "निवडलेल्या बाजारांत भाव उपलब्ध नाहीत"
-  post_links: "सर्व जिल्ह्यांचे सर्व भाव: {url}"
-  post_footer: "भाव रु./क्विंटल (१०० किलो), घाऊक, प्रचलित भाव. विक्रीपूर्वी आपल्या बाजार समितीत खात्री करा."
-  post_glossary: "{term} = {name}"
-  post_channel: "📺 शेतकरी शाळा YouTube: https://www.youtube.com/@shetkarishalaMH"
-  post_weather_header: "हवामान अपडेट: {when}"
-  post_weather_title: "हवामान इशारे (पुढील २४ तास, कंसात तालुके)"
+  post_header: "*बाजारभाव, {date}* (₹/क्विंटल)"
+  post_none: "मुख्य पिकांचे भाव अजून आलेले नाहीत."
+  post_links: "सर्व भाव: {url}"
+  post_footer: "विक्रीपूर्वी बाजार समितीत खात्री करा."
+  post_channel: "📺 YouTube: https://www.youtube.com/@shetkarishalaMH"   # "" leaves it out
+  post_weather_title: "*हवामान इशारा, {date}* (पुढील २४ तास, कंसात तालुके)"
+  post_weather_none: "*हवामान, {date}:* पुढील २४ तासांत विशेष इशारा नाही."
   post_weather_storm: "⛈️ विजांसह वादळी पाऊस"
   post_weather_heavy_rain: "🌧️ जोरदार पाऊस"
   post_weather_rain: "☔ पावसाची शक्यता"
   post_weather_heat: "🌡️ उष्णता (४०°+)"
   post_weather_wind: "💨 जोरदार वारे, फवारणी टाळा"
-  post_weather_none: "पुढील २४ तासांत विशेष इशारा नाही."
   post_weather_more: "+ {n} जिल्हे"
   post_weather_link: "तालुकानिहाय हवामान: {url}"
