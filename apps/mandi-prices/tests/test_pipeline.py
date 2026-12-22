@@ -474,6 +474,30 @@ class CardTests(unittest.TestCase):
         self.assertNotIn("APMC", page)
         self.assertNotIn("कृषी उत्पन्न बाजार समिती", page)
 
+    def test_private_markets_get_short_town_first_headings(self):
+        run = Run(self)
+        run([rec(market="Premium Krushi Utpanna Bazar, Nashik", modal=4000),
+             rec(market="Perfect Krishi Market Yard Pvt Ltd, Dist Nashik", modal=4100),
+             rec(market="Baphana Agro Market Inc, Niphad, Nashik", modal=4200),
+             rec(market="APMC Talegaon Dabhade Tal Mawal Dist Pune", district="Pune", modal=3900)],
+            at="13:00")
+        self.assertEqual(sorted(cards(run.page("nashik"))),
+                         sorted(["नाशिक (प्रीमियम खाजगी बाजार)", "नाशिक (परफेक्ट खाजगी बाजार)",
+                                 "निफाड (बाफना खाजगी बाजार)"]))
+        self.assertEqual(cards(run.page("pune")), ["तळेगाव दाभाडे (मावळ)"])
+
+    def test_every_market_heading_is_short_and_unique(self):
+        view = pages.View(CFG, marathi.Names(CFG))
+        lines = (ROOT / "tests" / "fixtures" / "maharashtra_markets.txt").read_text(encoding="utf-8")
+        markets = [x for x in lines.splitlines() if x.strip() and not x.startswith("#")]
+        heads = {}
+        for m in markets:
+            heads.setdefault(view.market(m, ""), set()).add(api.norm(m))
+        self.assertLessEqual(max(len(h) for h in heads), 40, max(heads, key=len))
+        self.assertEqual([h for h, ms in heads.items() if len(ms) > 1], [])
+        known = {api.norm(k) for k in CFG["market_names_mr"]["full"]}
+        self.assertLessEqual({api.norm(k) for k in CFG["market_names_mr"]["private_short"]}, known)
+
     def test_biggest_market_comes_first(self):
         run = Run(self)
         run([rec(market="APMC Nasik", modal=4000),
