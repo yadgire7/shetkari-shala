@@ -5,7 +5,7 @@
 # 19 and 25 Nov 2026. A name missing here shows in English, and the run's
 # email lists it so it can be added.
 #
-# Status: names marked "# admin" were given by the admin on 25 Nov 2026.
+# Status: names marked "# admin" were given or approved by the admin.
 # Every other name is a DRAFT for the admin's review.
 
 commodities:
@@ -91,6 +91,7 @@ commodities:
   "Banana - Green": "कच्ची केळी"
   "Chikoos(Sapota)": "चिकू"               # admin
   "Coconut": "नारळ"
+  "Dry Grapes": "बेदाणे"                  # admin
   "Grapes": "द्राक्षे"
   "Guava": "पेरू"
   "Jack Fruit(Ripe)": "फणस"
@@ -103,6 +104,7 @@ commodities:
   "Papaya": "पपई"
   "Pear(Marasebu)": "नासपती"
   "Pineapple": "अननस"                     # admin
+  "Plum": "प्लम"                          # admin
   "Pomegranate": "डाळिंब"
   "Seetapal": "सीताफळ"                    # admin
   "Tamarind Fruit": "चिंच"
@@ -172,6 +174,7 @@ varieties:
   "Mogan Medium": "मोगन मध्यम"
   "Other": "इतर"
   "Ox": "बैल"
+  "Paddy": "भात"                          # admin
   "Pole": "वेलीचा"
   "Rajapuri": "राजापुरी"
   "Red": "लाल"
@@ -179,6 +182,7 @@ varieties:
   "She Baffelo": "म्हैस"
   "Simla": "सिमला"
   "Unhali": "उन्हाळी"
+  "Varalaxmi": "वरलक्ष्मी"                # admin
   "White": "पांढरा"
   "White Fozi": "पांढरा फौजी"
   "Yellow": "पिवळा"
@@ -260,6 +264,7 @@ emoji:
   "Banana - Green": "🍌"
   "Chikoos(Sapota)": "🥝"
   "Coconut": "🥥"
+  "Dry Grapes": "🍇"
   "Grapes": "🍇"
   "Guava": "🍐"
   "Jack Fruit(Ripe)": "🍈"
@@ -272,6 +277,7 @@ emoji:
   "Papaya": "🍈"
   "Pear(Marasebu)": "🍐"
   "Pineapple": "🍍"
+  "Plum": "🍑"
   "Pomegranate": "🔴"
   "Seetapal": "🍏"
   "Tamarind Fruit": "🟤"
