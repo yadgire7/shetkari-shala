@@ -125,9 +125,11 @@ class MarathiTests(unittest.TestCase):
         given = {"Seetapal": "सीताफळ", "Bottle gourd": "दुधी भोपळा", "Chikoos(Sapota)": "चिकू",
                  "Chilly Capsicum": "शिमला मिरची", "Drumstick": "शेवगा", "Green Peas": "वाटाणा",
                  "Guar": "गवार", "Mousambi(Sweet Lime)": "मोसंबी", "Pineapple": "अननस",
-                 "Sugarcane": "ऊस", "Mango(Raw-Ripe)": "आंबा", "Water Melon": "कलिंगड"}
+                 "Sugarcane": "ऊस", "Mango(Raw-Ripe)": "आंबा", "Water Melon": "कलिंगड",
+                 "Dry Grapes": "बेदाणे", "Plum": "प्लम"}
         for english, marathi_name in given.items():
             self.assertEqual(names.commodity(english), marathi_name, english)
+        self.assertEqual((names.variety("Paddy"), names.variety("Varalaxmi")), ("भात", "वरलक्ष्मी"))
 
     def test_runs_are_named_by_part_of_day(self):
         parts = CFG["day_parts_mr"]
