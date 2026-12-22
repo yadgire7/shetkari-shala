@@ -263,7 +263,9 @@ class View:
         self.grades = {norm(k): v for k, v in (self.page.get("grades") or {}).items()}
         produce = cfg.get("produce_names_mr") or {}
         self.emoji = {norm(k): v for k, v in (produce.get("emoji") or {}).items()}
-        self.apmc = ((cfg.get("market_names_mr") or {}).get("apmc_suffix") or "").strip()
+        markets = cfg.get("market_names_mr") or {}
+        self.apmc = (markets.get("apmc_suffix") or "").strip()
+        self.private = {norm(k): v for k, v in (markets.get("private_short") or {}).items()}
 
     def crop(self, commodity: str) -> str:
         return self.names.commodity(commodity)
@@ -282,14 +284,19 @@ class View:
         return " · ".join(parts)
 
     def market(self, market: str, district_mr: str) -> str:
-        """The market's name for a heading: no "कृषी उत्पन्न बाजार समिती", no repeated district."""
+        """The market's name for a heading: no "कृषी उत्पन्न बाजार समिती", no repeated district.
+
+        Private markets use their short town-first heading from private_short.
+        """
+        if norm(market) in self.private:
+            return self.private[norm(market)]
         name = self.names.market(market)
         if self.apmc:
             name = name.replace(" " + self.apmc, "")
         for tail in (f", जि. {district_mr}", f", {district_mr}"):
             if name.endswith(tail) and len(name) > len(tail):
                 name = name[: -len(tail)]
-        return name
+        return re.sub(r", ता\. ([^,()]+)$", r" (\1)", name)   # taluka in brackets
 
 
 def _header(root: str, text: dict) -> str:

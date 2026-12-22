@@ -10,11 +10,11 @@ its own: its own schedule, its own site, no secrets.
 
 Every step is a fixed rule in code: no AI, and no value is typed by hand.
 
-**Status: live.** Every 4 hours (01:30, 05:30, 09:30, 13:30, 17:30, 21:30 IST,
-each half an hour before a price run) GitHub fetches the forecast, checks it,
+**Status: live.** Every 4 hours (01:30, 05:30, 09:30, 13:30, 17:30, 21:30 IST;
+GitHub often starts late), and again in the 06:00 price run, GitHub fetches the forecast, checks it,
 builds 395 pages (359 talukas, 35 districts, the index) and publishes them,
-with `alerts.json` for the price posts. Next: the price run reads `alerts.json`
-for a short weather block in the WhatsApp post.
+with `alerts.json`, which the price run reads for the weather message in its
+daily email.
 
 ## How it works
 
@@ -71,7 +71,8 @@ On GitHub, run the "Weather" workflow from the Actions tab (or
 
 - Weather data: © [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0. Every
   page must credit and link it. The free API is for non-commercial use, under
-  10,000 calls a day; this project uses about 3,700.
+  10,000 calls a day; this project uses about 3,700, and up to
+  3,100 more if every price run attempt refreshes the weather.
 - Taluka list: © [OpenStreetMap](https://www.openstreetmap.org/copyright)
   contributors, ODbL 1.0, built by `scripts/build_talukas.py` (Mumbai
   Suburban's three talukas placed by hand). Marathi names need review.

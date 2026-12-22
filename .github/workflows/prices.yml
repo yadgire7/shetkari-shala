@@ -1,12 +1,16 @@
 # App: apps/mandi-prices
-# The pipeline on GitHub: check the prices, build the pages, email the admin,
-# save the snapshot, publish the pages. Runs on a schedule, or by hand from
-# the Actions tab (only people with write access, i.e. the admin, can do that).
+# The pipeline on GitHub: refresh the weather site (weather.yml), check the
+# prices, build the pages, send the admin one email with both, save the
+# snapshot, publish the pages. Runs once every morning at 06:00 IST, or
+# by hand from the Actions tab (only people with write access, i.e. the admin,
+# can do that).
 #
-# data.gov.in refuses connections from GitHub's servers (outside India), so a
-# machine in India (for now the admin's Mac, scripts/fetcher.sh) fetches the
-# prices 15 minutes earlier and pushes them to the `data` branch. This run
-# reads that file; if it is old or missing, the email says so.
+# GitHub starts scheduled runs late, often by 3 to 5 hours. So several attempts
+# are scheduled: the first to start in the night waits for 06:00 and posts, and
+# the rest find the post made and stop. The last two are for bad days.
+#
+# If fetching here fails, the run uses the file that the admin's Mac pushes to
+# the `data` branch (scripts/fetcher.sh); if that is old, the email says so.
 #
 # Scheduled runs are skipped until the repository variable SCHEDULES_ON is
 # "true", so this repo and the old mandi-prices repo never both send emails.
@@ -22,9 +26,9 @@ name: Mandi prices
 
 on:
   schedule:
-    # 00:30, 06:30, 12:30, 18:30 UTC = 06:00, 12:00, 18:00, 00:00 IST.
-    # apps/mandi-prices/tests/test_pipeline.py fails if this stops matching config.yaml.
-    - cron: "30 0-23/6 * * *"
+    # 20:17, 22:17, 00:17, 02:17, 04:17 UTC = 01:47, 03:47, 05:47, 07:47, 09:47 IST.
+    # apps/mandi-prices/tests/test_pipeline.py checks these against config.yaml.
+    - cron: "17 20,22,0,2,4 * * *"
   workflow_dispatch:
     inputs:
       post_now:
@@ -38,15 +42,45 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: mandi-prices
-  cancel-in-progress: false
-
 jobs:
-  run:
-    if: github.event_name == 'workflow_dispatch' || vars.SCHEDULES_ON == 'true'
+  # Scheduled runs only: wait for 06:00 IST. A job of its own, with no secrets,
+  # so the admin can still start a run by hand while this one waits. One waits
+  # at a time; GitHub shows the attempts it replaces as cancelled.
+  morning:
+    if: github.event_name == 'schedule' && vars.SCHEDULES_ON == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 300
+    concurrency:
+      group: mandi-prices-morning
+      cancel-in-progress: false
+    steps:
+      - name: Wait for 06:00 IST
+        env:
+          POST_AT: "06:00"  # schedule.first_run_ist in config.yaml
+        run: |
+          left=$(( $(TZ=Asia/Kolkata date -d "$POST_AT" +%s) - $(date +%s) ))
+          echo "Started $(TZ=Asia/Kolkata date +%H:%M) IST, ${left}s before $POST_AT."
+          if [ "$left" -gt 0 ]; then sleep "$left"; fi
+
+  # A fresh forecast for the email. If it fails, the prices still go out and the
+  # email says the weather was not checked.
+  weather:
+    needs: morning
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.morning.result == 'success') }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/weather.yml
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  run:
+    needs: [morning, weather]
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.morning.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 220  # a scheduled run may wait for the prices until 09:00 IST
+    concurrency:
+      group: mandi-prices
+      cancel-in-progress: false
     permissions:
       contents: write  # used only by "Save the snapshot"
     outputs:
@@ -83,9 +117,12 @@ jobs:
       - name: Fetch prices in the cloud
         env:
           DATA_GOV_IN_API_KEY: ${{ secrets.DATA_GOV_IN_API_KEY }}
+          EVENT: ${{ github.event_name }}
         run: |
           mkdir -p fetched
-          if python fetch_mandi_prices.py --fetch-only fetched/prices.json.gz --source auto; then
+          args=(--fetch-only fetched/prices.json.gz --source auto)
+          if [ "$EVENT" = "schedule" ]; then args+=(--scheduled); fi
+          if python fetch_mandi_prices.py "${args[@]}"; then
             echo "Cloud fetch OK."
           else
             echo "Cloud fetch failed; falling back to the data branch."
@@ -118,8 +155,10 @@ jobs:
           POST_NOW: ${{ inputs.post_now }}
           NOTE: ${{ inputs.note }}
           SHADOW: ${{ vars.SHADOW }}  # repository variable; "true" marks emails "do not post"
+          EVENT: ${{ github.event_name }}
         run: |
           args=(--from-fetched fetched/prices.json.gz)
+          if [ "$EVENT" = "schedule" ]; then args+=(--scheduled); fi
           if [ "$SHADOW" = "true" ]; then args+=(--shadow); fi
           if [ "$POST_NOW" = "true" ]; then args+=(--now); fi
           if [ -n "$NOTE" ]; then args+=(--note "$NOTE"); fi
@@ -176,6 +215,9 @@ jobs:
     if: ${{ !cancelled() && needs.run.outputs.site == 'yes' && vars.CLOUDFLARE_ACCOUNT_ID != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    concurrency:
+      group: mandi-prices-publish
+      cancel-in-progress: false
     permissions:
       contents: read
     defaults:

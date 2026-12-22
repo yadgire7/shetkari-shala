@@ -1,4 +1,7 @@
-"""One email per run: OK, WARN or FAIL, with the ready-to-paste post inside.
+"""One short email per run, with the ready-to-paste messages inside.
+
+It says only what the admin must read or do; record counts and other routine
+details go to the run log.
 
 Mail settings come only from environment variables (GitHub Secrets in
 Phase 3, `.env` locally). Before anything is sent or saved, every known secret
@@ -7,6 +10,7 @@ an email even if some error message happened to contain one.
 """
 from __future__ import annotations
 
+import datetime as dt
 import os
 import smtplib
 import ssl
@@ -16,18 +20,20 @@ from pathlib import Path
 
 SECRET_ENV = ("DATA_GOV_IN_API_KEY", "SMTP_PASSWORD")
 MAIL_ENV = ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM", "MAIL_TO")
-# The admin picks which message to paste: weather only, prices only, or both.
-POST_LABELS = {"weather": "WEATHER only", "prices": "MANDI PRICES only",
-               "both": "BOTH (prices + weather)"}
-POST_ORDER = ("weather", "prices", "both")
+# To post both, the admin pastes both: neither message repeats the other.
+POST_ORDER = ("prices", "weather")
+POST_LABELS = {"prices": "PRICES", "weather": "WEATHER"}
+POST_END = "--- end ---"
+MARKS = {"OK": "✅", "WARN": "⚠️", "FAIL": "❌", "TEST": "✅"}
 
 
-def post_start(n: int, kind: str) -> str:
-    return f"----- {n}) {POST_LABELS[kind]}: copy from the next line -----"
+def post_start(kind: str) -> str:
+    return f"--- {POST_LABELS[kind]}: copy below ---"
 
 
-def post_end(kind: str) -> str:
-    return f"----- end of {POST_LABELS[kind]} -----"
+def stamp(moment: dt.datetime) -> str:
+    """"22 Dec 6:26 am"."""
+    return f"{moment.day} {moment:%b} {moment.hour % 12 or 12}:{moment:%M} {'am' if moment.hour < 12 else 'pm'}"
 
 
 class MailError(Exception):
@@ -40,13 +46,14 @@ class NotConfigured(Exception):
 
 @dataclass
 class Report:
-    status: str                      # OK, WARN or FAIL
-    when: str                        # "25 Nov 2026 07:00 IST"
-    post: str | None = None          # kept for older callers: the prices message
+    status: str                      # OK, WARN, FAIL or TEST
+    when: str                        # "22 Dec 6:26 am"
     posts: dict[str, str] = field(default_factory=dict)
     summary: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
-    info: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)    # short lines the admin should see
+    to_fix: list[str] = field(default_factory=list)   # names still in English
+    info: list[str] = field(default_factory=list)     # routine details, for the run log only
     log_url: str | None = None
     tag: str = ""                    # e.g. SHADOW during the trial week
 
@@ -60,39 +67,44 @@ def scrub(text: str, env=os.environ) -> str:
 
 
 def subject(report: Report) -> str:
-    kinds = [k for k in POST_ORDER if report.posts.get(k)] or (["prices"] if report.post else [])
-    extra = f" - ready to post: {', '.join(kinds)}" if kinds else ""
-    tag = f"[{report.tag}] " if report.tag else ""
-    return f"{tag}[{report.status}] Mandi prices {report.when}{extra}"
-
-
-def body(report: Report, max_warnings: int = 40) -> str:
-    out = [f"Status: {report.status}", f"Run: {report.when}", ""]
-    if report.summary:
-        out += report.summary + [""]
-    posts = {k: report.posts[k] for k in POST_ORDER if report.posts.get(k)}
-    if not posts and report.post:
-        posts = {"prices": report.post}
-    if posts:
-        out.append("Choose ONE message to paste into the channel:")
-        out.append("")
-        for n, (kind, text) in enumerate(posts.items(), 1):
-            out += [post_start(n, kind), text.rstrip("\n"), post_end(kind), ""]
+    kinds = [k for k in POST_ORDER if report.posts.get(k)]
+    if report.status == "FAIL":
+        what = "Price run failed" + (", weather ready to post" if kinds else "")
+    elif report.status == "TEST":
+        what = "Test email"
+    elif kinds:
+        what = " and ".join(kinds).capitalize() + " ready to post"
     else:
-        out += ["No post this run.", ""]
+        what = "Nothing to post"
+    if report.status == "WARN":
+        what += ", please check"
+    tag = f"[{report.tag}] " if report.tag else ""
+    return f"{tag}{MARKS[report.status]} {what}, {report.when}"
+
+
+def body(report: Report, max_warnings: int = 40, full: bool = False) -> str:
+    """The email: what happened, anything wrong, then the messages to paste.
+
+    `full` is the run log's copy: every warning, and the routine details.
+    """
+    blocks = [report.summary]
     if report.warnings:
-        out.append(f"Warnings ({len(report.warnings)}):")
-        out += [f"- {w}" for w in report.warnings[:max_warnings]]
-        if len(report.warnings) > max_warnings:
-            out.append(f"- ...and {len(report.warnings) - max_warnings} more in the run log")
-        out.append("")
-    if report.info:
-        out.append("Info:")
-        out += [f"- {i}" for i in report.info]
-        out.append("")
+        shown = report.warnings if full else report.warnings[:max_warnings]
+        more = len(report.warnings) - len(shown)
+        blocks.append(["Please check:"] + [f"- {w}" for w in shown]
+                      + ([f"- ...and {more} more in the run log"] if more else []))
+    posts = [k for k in POST_ORDER if report.posts.get(k)]
+    blocks += [[post_start(kind), report.posts[kind].strip("\n"), POST_END] for kind in posts]
+    last = list(report.notes)
+    if report.to_fix and posts:      # not worth a line when there is nothing to post
+        names = ", ".join(report.to_fix[:10]) + (", ..." if len(report.to_fix) > 10 else "")
+        last.append(f"To fix: {len(report.to_fix)} name{'s' * (len(report.to_fix) != 1)} still in English ({names})")
     if report.log_url:
-        out.append(f"Run log: {report.log_url}")
-    return "\n".join(out).rstrip() + "\n"
+        last.append(f"Log: {report.log_url}")
+    blocks.append(last)
+    if full:
+        blocks.append([f"Status: {report.status}"] + [f"- {i}" for i in report.info])
+    return "\n\n".join("\n".join(b) for b in blocks if b) + "\n"
 
 
 def message(report: Report, env=os.environ) -> EmailMessage:

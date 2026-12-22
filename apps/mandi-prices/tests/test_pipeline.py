@@ -7,6 +7,7 @@ import html
 import io
 import json
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -76,11 +77,12 @@ class MarathiTests(unittest.TestCase):
         self.assertEqual(marathi.rupees(4250), "₹४,२५०")
         self.assertEqual(marathi.rupees(1234567), "₹१२,३४,५६७")
         self.assertEqual(marathi.rupees(999), "₹९९९")
-        self.assertEqual(marathi.change(150), "🟢▲₹१५०")
-        self.assertEqual(marathi.change(-1500), "🔴▼₹१,५००")
-        self.assertEqual(marathi.change(0), "±०")
+        self.assertEqual(marathi.change(150), "▲₹१५०")
+        self.assertEqual(marathi.change(-1500), "▼₹१,५००")
+        self.assertEqual(marathi.change(0), "")
         self.assertEqual(marathi.change(None), "")
         self.assertEqual(marathi.short_date(dt.date(2026, 11, 24)), "२४ नोव्हें")
+        self.assertEqual(marathi.long_date(dt.date(2026, 11, 24)), "२४ नोव्हेंबर")
 
     def test_names_fall_back_to_source_spelling(self):
         names = marathi.Names(CFG)
@@ -220,11 +222,10 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(result.status, "WARN")
         self.assertIn("baseline", result.warnings[0])
         self.assertIsNotNone(result.post)
-        self.assertNotIn("🆕", result.post)
         # 13:00, same data: nothing new and the morning post is done.
         later = run(base_records(), at="13:00")
         self.assertIsNone(later.post)
-        self.assertIn("Nothing new", later.summary[0])
+        self.assertEqual(later.summary, ["Nothing new. Nothing to post."])
 
     def test_new_and_changed_prices_make_a_post(self):
         run = Run(self)
@@ -235,11 +236,9 @@ class PipelineTests(unittest.TestCase):
                            variety="Desi", modal=9600))                  # new
         result = run(changed, at="13:00")
         self.assertIsNotNone(result.post)
-        self.assertIn("1 new and 1 corrected", result.summary[0])
-        self.assertIn("₹४,४००", result.post)
-        self.assertIn("▲₹३००", result.post)        # 4400 vs yesterday's 4100
-        self.assertIn("*कापूस*", result.post)
-        self.assertEqual(result.post.count("🆕"), 2)
+        self.assertEqual(result.summary, ["1 new and 1 corrected prices, 2 districts."])
+        self.assertIn("₹४,४०० ▲₹३००", result.post)        # 4400 vs yesterday's 4100
+        self.assertIn("*कापूस:* अकोला ₹९,६००", result.post)
         # The page shows the corrected price and its change from yesterday.
         self.assertIn("₹४,४००<small>", run.page("nashik"))
         self.assertIn("▲ ₹३०० कालपेक्षा जास्त", run.page("nashik"))
@@ -249,8 +248,15 @@ class PipelineTests(unittest.TestCase):
         run(base_records(), at="01:00")             # before 07:00: baseline, no post
         result = run(base_records(), at="07:00")
         self.assertIsNotNone(result.post)
-        self.assertIn("first run of the day", result.summary[-1])
+        self.assertIn("First message of the day", result.summary[-1])
         self.assertIsNone(run(base_records(), at="19:00").post)
+
+    def test_admin_post_in_the_night_does_not_replace_the_mornings(self):
+        run = Run(self)
+        run(base_records(), at="01:00")
+        self.assertIsNotNone(run(base_records(), at="02:00", force=True).post)
+        self.assertIsNotNone(run(base_records(), at="06:00").post)
+        self.assertIsNone(run(base_records(), at="06:10").post)
 
     def test_admin_run_always_posts_with_clean_note(self):
         run = Run(self)
@@ -314,7 +320,7 @@ class PipelineTests(unittest.TestCase):
         records[1] = rec(modal=41000, lo=40000, hi=42000)   # ten times yesterday
         result = run(records, at="13:00")
         self.assertTrue(any("Unusual jump" in w for w in result.warnings))
-        self.assertIn("⚠", result.post)
+        self.assertIn("₹४१,००० ▲₹३६,९०० ⚠", result.post)
         self.assertIn("असामान्य बदल", run.page("nashik"))
 
     def test_unknown_district_goes_to_other_page_with_warning(self):
@@ -474,6 +480,30 @@ class CardTests(unittest.TestCase):
         self.assertNotIn("APMC", page)
         self.assertNotIn("कृषी उत्पन्न बाजार समिती", page)
 
+    def test_private_markets_get_short_town_first_headings(self):
+        run = Run(self)
+        run([rec(market="Premium Krushi Utpanna Bazar, Nashik", modal=4000),
+             rec(market="Perfect Krishi Market Yard Pvt Ltd, Dist Nashik", modal=4100),
+             rec(market="Baphana Agro Market Inc, Niphad, Nashik", modal=4200),
+             rec(market="APMC Talegaon Dabhade Tal Mawal Dist Pune", district="Pune", modal=3900)],
+            at="13:00")
+        self.assertEqual(sorted(cards(run.page("nashik"))),
+                         sorted(["नाशिक (प्रीमियम खाजगी बाजार)", "नाशिक (परफेक्ट खाजगी बाजार)",
+                                 "निफाड (बाफना खाजगी बाजार)"]))
+        self.assertEqual(cards(run.page("pune")), ["तळेगाव दाभाडे (मावळ)"])
+
+    def test_every_market_heading_is_short_and_unique(self):
+        view = pages.View(CFG, marathi.Names(CFG))
+        lines = (ROOT / "tests" / "fixtures" / "maharashtra_markets.txt").read_text(encoding="utf-8")
+        markets = [x for x in lines.splitlines() if x.strip() and not x.startswith("#")]
+        heads = {}
+        for m in markets:
+            heads.setdefault(view.market(m, ""), set()).add(api.norm(m))
+        self.assertLessEqual(max(len(h) for h in heads), 40, max(heads, key=len))
+        self.assertEqual([h for h, ms in heads.items() if len(ms) > 1], [])
+        known = {api.norm(k) for k in CFG["market_names_mr"]["full"]}
+        self.assertLessEqual({api.norm(k) for k in CFG["market_names_mr"]["private_short"]}, known)
+
     def test_biggest_market_comes_first(self):
         run = Run(self)
         run([rec(market="APMC Nasik", modal=4000),
@@ -565,12 +595,11 @@ class GlossaryTests(unittest.TestCase):
             self.assertNotIn(gone, page)
         self.assertNotIn("underline dotted", (run.dir / "site" / "style.css").read_text(encoding="utf-8"))
 
-    def test_post_explains_faq_and_uses_short_mandi_names(self):
+    def test_post_uses_short_mandi_names_and_no_official_terms(self):
         post_text = Run(self)(base_records()).post
-        self.assertIn("FAQ = वाजवी सरासरी प्रत", post_text)
-        self.assertIn("• लासलगाव (", post_text)
-        self.assertNotIn("लासलगाव कृषी उत्पन्न बाजार समिती", post_text)
-        self.assertIn("२५ नोव्हें २०२६, सकाळ", post_text)
+        self.assertIn("लासलगाव (लाल) ₹४,२५०", post_text)
+        self.assertNotIn("कृषी उत्पन्न बाजार समिती", post_text)
+        self.assertNotIn("FAQ", post_text)
 
 
 class LayoutTests(unittest.TestCase):
@@ -645,8 +674,8 @@ class GroupingTests(unittest.TestCase):
         page = run.page("akola")
         self.assertNotIn("इतर", page)
         self.assertIn("शरबती", page)
-        self.assertIn("• अकोला (FAQ): ₹९,८५०", result.post)
-        self.assertIn("• अकोला (Non-FAQ): ₹७,४००", result.post)
+        self.assertIn("*तूर:* अकोला (चांगली प्रत) ₹९,८५० · अकोला (हलकी प्रत) ₹७,४००", result.post)
+        self.assertIn("*गहू:* अकोला ₹३,९५०\n", result.post)      # one price: no variety needed
         self.assertNotIn("इतर", result.post)
 
 
@@ -667,10 +696,38 @@ class PostTests(unittest.TestCase):
         self.assertIn(link, lines)
         self.assertEqual(lines[-1], CFG["text_mr"]["post_channel"])
 
-    def test_headline_crop_without_prices_says_so(self):
-        post_text = Run(self)(base_records()).post
-        cotton = post_text.split("*कापूस*")[1].split("*")[0]
-        self.assertIn(CFG["text_mr"]["post_crop_none"], cotton)
+    def test_whole_message(self):
+        """Dearest first, a variety only where a market has two, crops without prices left out."""
+        y = TODAY - dt.timedelta(days=1)
+        records = base_records() + [
+            rec(market="APMC Akola", district="Akola", modal=4300),
+            rec(market="APMC Pune", district="Pune", modal=2000, day=y)]
+        self.assertEqual(Run(self)(records).post, "\n".join([
+            "*बाजारभाव, २५ नोव्हेंबर* (₹/क्विंटल)",
+            "",
+            "*सोयाबीन:* अकोला ₹७,९००",
+            "*कांदा:* अकोला ₹४,३०० · लासलगाव (लाल) ₹४,२५० ▲₹१५० · लासलगाव (उन्हाळी) ₹४,००० "
+            "· पुणे ₹२,००० (२४ नोव्हें)",
+            "*तूर:* लातूर ₹१०,०००",
+            "",
+            "सर्व भाव: https://bajarbhav.shetkarishala.com/",
+            "विक्रीपूर्वी बाजार समितीत खात्री करा.",
+            CFG["text_mr"]["post_channel"], ""]))
+
+    def test_same_variety_in_two_grades_shows_both_words(self):
+        akola = dict(market="APMC Akola", district="Akola", commodity="Soyabean")
+        post_text = Run(self)([rec(**akola, variety="Yellow", grade="FAQ", modal=7000),
+                               rec(**akola, variety="Yellow", grade="Non-FAQ", modal=6000),
+                               rec(**akola, variety="Black", grade="FAQ", modal=5000)]).post
+        labels = re.findall(r"अकोला \(([^)]*)\)", post_text)
+        self.assertEqual(len(set(labels)), 3, labels)
+        self.assertTrue(labels[0].endswith(", चांगली प्रत"), labels)
+        self.assertNotIn(",", labels[2])
+
+    def test_no_headline_prices_says_so(self):
+        post_text = Run(self)([rec(market="Pune(Moshi)", district="Pune", commodity="Tomato")]).post
+        self.assertIn(CFG["text_mr"]["post_none"], post_text)
+        self.assertIn("२५ नोव्हेंबर", post_text)
 
 
 class ConfigTests(unittest.TestCase):
@@ -681,7 +738,8 @@ class ConfigTests(unittest.TestCase):
             validate_config(cfg)
 
     def test_rejects_bad_settings(self):
-        self.broken(lambda c: c["schedule"].update(every_hours=5))
+        self.broken(lambda c: c["schedule"].update(give_up_ist="05:00"))
+        self.broken(lambda c: c["schedule"].update(retry_minutes=0))
         self.broken(lambda c: c["schedule"].update(first_run_ist="7am"))
         self.broken(lambda c: c["site"].update(base_url="http://insecure.example"))
         self.broken(lambda c: c["site"].update(base_url="https://x.io/\"><script>"))
@@ -697,7 +755,7 @@ class NotifyTests(unittest.TestCase):
            "MAIL_TO": "admin@example.com", "DATA_GOV_IN_API_KEY": "key-secret-abcdef"}
 
     def report(self, **kw):
-        return notify.Report(status="WARN", when="25 Nov 2026 07:00 IST", post="पोस्ट\n", **kw)
+        return notify.Report(status="WARN", when="25 Nov 7:00 am", posts={"prices": "पोस्ट\n"}, **kw)
 
     def test_secrets_are_scrubbed_from_email(self):
         r = self.report(warnings=["error mentioning key-secret-abcdef and pw-secret-123456"])
@@ -707,21 +765,45 @@ class NotifyTests(unittest.TestCase):
 
     def test_body_holds_post_between_markers(self):
         body = notify.body(self.report())
-        self.assertIn(notify.post_start(1, "prices") + "\nपोस्ट\n" + notify.post_end("prices"), body)
+        self.assertIn(notify.post_start("prices") + "\nपोस्ट\n" + notify.POST_END, body)
 
-    def test_body_offers_each_message_numbered_in_order(self):
-        r = notify.Report(status="OK", when="26 Nov 2026 12:00 IST",
-                          posts={"both": "B\n", "weather": "W\n", "prices": "P\n"})
+    def test_whole_email(self):
+        r = notify.Report(status="OK", when="22 Dec 6:26 am", posts={"weather": "W\n", "prices": "P\n"},
+                          summary=["1,056 new prices, 34 districts."], to_fix=["Plum", "Paddy"],
+                          info=["Pages built: 35"], log_url="https://example.com/1")
+        self.assertEqual(notify.subject(r), "✅ Prices and weather ready to post, 22 Dec 6:26 am")
+        self.assertEqual(notify.body(r), "\n".join([
+            "1,056 new prices, 34 districts.", "",
+            "--- PRICES: copy below ---", "P", "--- end ---", "",
+            "--- WEATHER: copy below ---", "W", "--- end ---", "",
+            "To fix: 2 names still in English (Plum, Paddy)",
+            "Log: https://example.com/1", ""]))
+
+    def test_quiet_email_is_two_lines(self):
+        r = notify.Report(status="OK", when="21 Dec 9:27 pm", summary=["Nothing new. Nothing to post."],
+                          to_fix=["Plum"], info=["Pages built: 35"], log_url="https://example.com/1")
+        self.assertEqual(notify.subject(r), "✅ Nothing to post, 21 Dec 9:27 pm")
+        self.assertEqual(notify.body(r), "Nothing new. Nothing to post.\n\nLog: https://example.com/1\n")
+
+    def test_problems_come_before_the_messages(self):
+        r = self.report(summary=["S"], warnings=[f"w{i}" for i in range(50)], info=["Pages built: 35"])
+        self.assertEqual(notify.subject(r), "⚠️ Prices ready to post, please check, 25 Nov 7:00 am")
         body = notify.body(r)
-        self.assertIn("Choose ONE message", body)
-        self.assertLess(body.index(notify.post_start(1, "weather") + "\nW\n"),
-                        body.index(notify.post_start(2, "prices") + "\nP\n"))
-        self.assertLess(body.index(notify.post_start(2, "prices")),
-                        body.index(notify.post_start(3, "both") + "\nB\n"))
-        self.assertTrue(notify.subject(r).endswith("- ready to post: weather, prices, both"))
-        only = notify.Report(status="OK", when="x", posts={"weather": "W\n"})
-        self.assertIn(notify.post_start(1, "weather"), notify.body(only))
-        self.assertTrue(notify.subject(only).endswith("- ready to post: weather"))
+        self.assertLess(body.index("- w0"), body.index(notify.post_start("prices")))
+        self.assertIn("...and 10 more in the run log", body)
+        self.assertNotIn("Pages built", body)
+        log = notify.body(r, full=True)          # the log keeps what the email leaves out
+        self.assertIn("- w49", log)
+        self.assertIn("Pages built: 35", log)
+        self.assertIn("Status: WARN", log)
+        failed = notify.Report(status="FAIL", when="21 Dec 3:20 am")
+        self.assertEqual(notify.subject(failed), "❌ Price run failed, 21 Dec 3:20 am")
+        failed.posts = {"weather": "W"}
+        self.assertEqual(notify.subject(failed), "❌ Price run failed, weather ready to post, 21 Dec 3:20 am")
+
+    def test_time_stamp(self):
+        for hour, words in ((0, "12:05 am"), (6, "6:05 am"), (12, "12:05 pm"), (18, "6:05 pm")):
+            self.assertEqual(notify.stamp(dt.datetime(2026, 12, 2, hour, 5)), f"2 Dec {words}")
 
     def test_send_uses_tls_and_logs_in(self):
         calls = []
@@ -789,8 +871,9 @@ class CliTests(unittest.TestCase):
                 ["--dry-run", "--from-file", str(tmp / "missing.csv"), "--at", "2026-11-25T07:00",
                  "--out", str(tmp / "out")], environ={})
             self.assertEqual(code, 1)
-            email = next((tmp / "out").glob("email-*.eml")).read_bytes().decode("utf-8", "replace")
-            self.assertIn("[FAIL]", email)
+            msg = email.message_from_bytes(next((tmp / "out").glob("email-*.eml")).read_bytes(),
+                                           policy=email.policy.default)
+            self.assertTrue(msg["Subject"].startswith("❌ Price run failed"))
 
     def test_every_run_adds_a_line_to_the_run_log(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -819,7 +902,7 @@ class CliTests(unittest.TestCase):
                                      "--at", "2026-11-25T07:00", "--out", str(tmp / "out")], environ={})
             msg = email.message_from_bytes(next((tmp / "out").glob("email-*.eml")).read_bytes(),
                                            policy=email.policy.default)
-            self.assertTrue(msg["Subject"].startswith("[SHADOW] ["))
+            self.assertTrue(msg["Subject"].startswith("[SHADOW] "))
             self.assertIn("do not post it to the channel", msg.get_content())
 
     def test_test_email_needs_mail_settings_and_hides_secrets(self):
@@ -847,12 +930,15 @@ class FetchedDataTests(unittest.TestCase):
 
     def cli(self, *extra, at="2026-11-25T12:00"):
         out = self.dir / "out"
-        with unittest.mock.patch("sys.stdout", new_callable=io.StringIO), \
+        with unittest.mock.patch("sys.stdout", new_callable=io.StringIO) as log, \
                 unittest.mock.patch("sys.stderr", new_callable=io.StringIO):
             code = fetch_mandi_prices.main(
                 ["--from-fetched", str(self.file), "--no-email", "--no-weather", "--at", at, "--out", str(out),
                  "--site", str(self.dir / "site"), "--state", str(self.dir / "state.json"), *extra],
                 environ={})
+        self.log = log.getvalue()
+        if not list(out.glob("email-*.eml")):
+            return code, None, None
         msg = email.message_from_bytes(sorted(out.glob("email-*.eml"))[-1].read_bytes(),
                                        policy=email.policy.default)
         return code, msg["Subject"], msg.get_content()
@@ -866,23 +952,25 @@ class FetchedDataTests(unittest.TestCase):
         fetched.write(self.file, self.NOW - dt.timedelta(minutes=15), base_records())
         code, subject, body = self.cli()
         self.assertEqual(code, 0)
-        self.assertIn("Prices accepted: 6", body)
+        self.assertIn("Prices accepted: 6", self.log)
+        self.assertNotIn("Prices accepted", body)
         self.assertNotIn("missed its last run", body)
 
     def test_data_from_a_missed_run_warns(self):
         fetched.write(self.file, self.NOW - dt.timedelta(hours=6, minutes=15), base_records())
         self.cli(at="2026-11-25T06:00")                      # baseline first
         code, subject, body = self.cli()
-        self.assertIn("[WARN]", subject)
+        self.assertIn("⚠️", subject)
         self.assertIn("missed its last run", body)
 
     def test_very_old_data_fails_without_posting(self):
         fetched.write(self.file, self.NOW - dt.timedelta(hours=13), base_records())
         code, subject, body = self.cli()
         self.assertEqual(code, 1)
-        self.assertIn("[FAIL]", subject)
+        self.assertIn("❌ Price run failed", subject)
         self.assertIn("NO FRESH DATA", body)
-        self.assertIn("No post this run.", body)
+        self.assertIn("The website keeps the last prices.", body)
+        self.assertNotIn("copy below", body)
 
     def test_missing_file_says_nothing_was_fetched(self):
         code, subject, body = self.cli()
@@ -895,6 +983,68 @@ class FetchedDataTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("REJECTED THE API KEY", body)
         self.assertIn("reported by the fetching machine", body)
+
+    def scheduled(self, at, records):
+        fetched.write(self.file, dt.datetime.fromisoformat(at).replace(tzinfo=IST), records)
+        shutil.rmtree(self.dir / "out", ignore_errors=True)
+        return self.cli("--scheduled", at=at)
+
+    def test_scheduled_runs_post_once_a_day(self):
+        self.assertIn("ready to post", self.scheduled("2026-11-25T06:00", base_records())[1])
+        self.assertEqual(self.scheduled("2026-11-25T09:47", base_records()), (0, None, None))
+        self.assertIn("already made", self.log)
+        self.assertIsNotNone(self.cli(at="2026-11-25T09:50")[1])                  # by hand: always runs
+        self.assertIn("ready to post", self.scheduled("2026-11-26T06:00", base_records())[1])
+
+    def test_a_failed_morning_is_tried_again(self):
+        self.assertIn("❌", self.scheduled("2026-11-25T09:00", [])[1])
+        self.assertIn("ready to post", self.scheduled("2026-11-25T09:47", base_records())[1])
+
+    def test_an_unsent_email_is_tried_again(self):
+        fetched.write(self.file, self.NOW, base_records())
+        args = ["--from-fetched", str(self.file), "--no-weather", "--scheduled", "--out", str(self.dir / "out"),
+                "--site", str(self.dir / "site"), "--state", str(self.dir / "state.json"), "--at"]
+        with unittest.mock.patch("sys.stdout", new_callable=io.StringIO), \
+                unittest.mock.patch("sys.stderr", new_callable=io.StringIO), \
+                unittest.mock.patch.object(notify, "send", side_effect=[notify.MailError("down"), None]) as send:
+            self.assertEqual(fetch_mandi_prices.main(args + ["2026-11-25T12:00"], environ={}), 1)
+            self.assertEqual(len(state.load(self.dir / "state.json").prices), 6)   # prices are kept
+            self.assertEqual(fetch_mandi_prices.main(args + ["2026-11-25T12:30"], environ={}), 0)
+            self.assertEqual(send.call_count, 2)
+            self.assertTrue(send.call_args.args[0].posts["prices"])
+
+    def fetch_until(self, answers, start, scheduled=True):
+        """Run --fetch-only against a pretend clock; returns (exit code, minutes slept)."""
+        clock, slept = [start], []
+
+        def source(today):
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        def sleep(seconds):
+            slept.append(seconds / 60)
+            clock[0] += dt.timedelta(seconds=seconds)
+        with unittest.mock.patch.object(fetch_mandi_prices, "build_source", return_value=source), \
+                unittest.mock.patch.object(fetch_mandi_prices, "run_time", lambda args: clock[0]), \
+                unittest.mock.patch.object(fetch_mandi_prices.time, "sleep", sleep), \
+                unittest.mock.patch("sys.stdout", new_callable=io.StringIO), \
+                unittest.mock.patch("sys.stderr", new_callable=io.StringIO):
+            code = fetch_mandi_prices.main(["--fetch-only", str(self.file)] + ["--scheduled"] * scheduled, environ={})
+        return code, slept
+
+    def test_scheduled_fetch_waits_for_late_prices(self):
+        six = dt.datetime(2026, 11, 25, 6, 0, tzinfo=IST)
+        self.assertEqual(self.fetch_until([[], ApiError("down", 503), base_records()], six), (0, [10, 10]))
+        back = fetched.read(self.file)
+        self.assertEqual((len(back.records), back.fetched_at), (6, six + dt.timedelta(minutes=20)))
+        self.assertEqual(self.fetch_until([base_records()], six), (0, []))
+        # It gives up at 09:00, and at once when the key is refused or a person started the run.
+        self.assertEqual(self.fetch_until([[]] * 30, six), (0, [10] * 18))
+        self.assertEqual(self.fetch_until([[]], six + dt.timedelta(hours=5)), (0, []))
+        self.assertEqual(self.fetch_until([ApiError("no", 403)], six), (1, []))
+        self.assertEqual(self.fetch_until([[]], six, scheduled=False), (0, []))
 
     def test_fetch_only_saves_the_error_and_never_the_key(self):
         def failing(client, cfg):
@@ -926,7 +1076,7 @@ class FetchedDataTests(unittest.TestCase):
         bad = rec(modal=-5)
         fetched.write(self.file, self.NOW, base_records() + [bad, "not a record"])
         code, subject, body = self.cli()
-        self.assertIn("Prices accepted: 6", body)
+        self.assertIn("Prices accepted: 6", self.log)
         self.assertIn("Rejected:", body)
 
 
@@ -953,17 +1103,44 @@ class WorkflowTests(unittest.TestCase):
             hours = [int(h) for h in hour.split(",")]
         return {(h, int(minute)) for h in hours}
 
-    def test_schedule_matches_config(self):
-        crons = [c["cron"] for c in self.triggers(self.load("prices.yml"))["schedule"]]
-        every = CFG["schedule"]["every_hours"]
-        hh, mm = (int(x) for x in CFG["schedule"]["first_run_ist"].split(":"))
-        first = dt.datetime(2026, 1, 1, hh, mm, tzinfo=IST)
-        expected = set()
-        for k in range(24 // every):
-            utc = (first + dt.timedelta(hours=k * every)).astimezone(dt.timezone.utc)
-            expected.add((utc.hour, utc.minute))
-        got = set().union(*(self.cron_times(c) for c in crons))
-        self.assertEqual(got, expected, "prices.yml cron no longer matches schedule in config.yaml")
+    def test_schedule_fits_config(self):
+        """Attempts before the post time wait for it; the rest are for bad days."""
+        flow = self.load("prices.yml")
+        crons = [c["cron"] for c in self.triggers(flow)["schedule"]]
+        starts = sorted((dt.datetime(2026, 1, 1, h, m, tzinfo=dt.timezone.utc).astimezone(IST)).time()
+                        for c in crons for h, m in self.cron_times(c))
+        post, give_up = (dt.time.fromisoformat(CFG["schedule"][k]) for k in ("first_run_ist", "give_up_ist"))
+        morning = flow["jobs"]["morning"]
+        self.assertEqual(morning["steps"][0]["env"]["POST_AT"], CFG["schedule"]["first_run_ist"])
+        self.assertGreaterEqual(sum(t < post for t in starts), 2, "GitHub starts runs hours late")
+        self.assertTrue(any(t > give_up for t in starts), "one attempt after the last retry")
+        minutes = lambda t: t.hour * 60 + t.minute
+        self.assertGreater(morning["timeout-minutes"], minutes(post) - minutes(starts[0]))
+        self.assertGreater(flow["jobs"]["run"]["timeout-minutes"], minutes(give_up) - minutes(post) + 20)
+
+    def test_weather_and_prices_run_together(self):
+        flow, weather = self.load("prices.yml"), self.load("weather.yml")
+        self.assertEqual(flow["jobs"]["weather"]["uses"], "./.github/workflows/weather.yml")
+        self.assertIn("weather", flow["jobs"]["run"]["needs"])
+        self.assertIn("!cancelled()", flow["jobs"]["run"]["if"])         # prices go out if the weather fails
+        self.assertNotIn("needs.weather", flow["jobs"]["run"]["if"])
+        self.assertEqual(set(self.triggers(weather)["workflow_call"]["secrets"]),
+                         set(flow["jobs"]["weather"]["secrets"]))
+        for job in weather["jobs"].values():       # a skipped waiting job must not skip these
+            self.assertIn("!cancelled()", job["if"])
+        # Both save their pages in the same run, so the names must differ.
+        names = [{step["with"]["name"] for job in f["jobs"].values() for step in job.get("steps", [])
+                  if "-artifact@" in step.get("uses", "")} for f in (flow, weather)]
+        self.assertEqual([len(n) for n in names], [1, 1])
+        self.assertNotEqual(*names)
+
+    def test_waiting_never_blocks_a_run_by_hand(self):
+        flow = self.load("prices.yml")
+        self.assertNotIn("concurrency", flow)
+        groups = [job["concurrency"]["group"] for job in flow["jobs"].values() if "uses" not in job]
+        self.assertEqual(len(set(groups)), len(groups))
+        self.assertNotIn("secrets.", json.dumps(flow["jobs"]["morning"]))
+        self.assertIn("workflow_dispatch", flow["jobs"]["run"]["if"])
 
     def test_workflows_follow_the_security_rules(self):
         for path in sorted((REPO / ".github" / "workflows").glob("*.yml")):
@@ -972,7 +1149,10 @@ class WorkflowTests(unittest.TestCase):
                 self.assertNotIn("pull_request_target", self.triggers(flow))
                 self.assertIn("permissions", flow, "set token permissions explicitly")
                 for job in flow["jobs"].values():
-                    for step in job["steps"]:
+                    if "uses" in job:                     # a call to another workflow
+                        self.assertTrue(job["uses"].startswith("./.github/workflows/"), "only our own")
+                        self.assertNotEqual(job.get("secrets"), "inherit", "pass secrets by name")
+                    for step in job.get("steps", []):
                         if "uses" in step:
                             self.assertRegex(step["uses"], r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$",
                                              "pin every action to a full commit SHA")
@@ -986,7 +1166,7 @@ class WorkflowTests(unittest.TestCase):
             if "secrets." in path.read_text(encoding="utf-8"):
                 with self.subTest(path.name):
                     self.assertLessEqual(set(self.triggers(self.load(path.name))),
-                                         {"schedule", "workflow_dispatch"},
+                                         {"schedule", "workflow_dispatch", "workflow_call"},
                                          "a workflow that uses secrets may not run on pull requests or pushes")
         self.assertEqual(self.load("tests.yml")["permissions"], {"contents": "read"})
 

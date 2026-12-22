@@ -54,6 +54,14 @@ def save(path: Path, prices: dict[tuple, Price], last_post_date: str | None,
     os.replace(tmp, path)  # atomic: a crash never leaves half a snapshot
 
 
+def forget_post(path: Path) -> None:
+    """The day's email could not be sent: let the next scheduled run send it."""
+    if path.exists():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        prices = load(path).prices
+        save(path, prices, None, dt.datetime.fromisoformat(data["updated_at"]))
+
+
 def compare(previous: dict[tuple, Price], fetched: list[Price]) -> tuple[list[Price], list[tuple[Price, Price]]]:
     """Prices not seen before, and prices whose numbers were corrected."""
     new, changed = [], []

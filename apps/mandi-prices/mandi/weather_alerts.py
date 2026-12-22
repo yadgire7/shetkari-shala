@@ -73,11 +73,10 @@ def load(cfg: dict, now: dt.datetime, fetch=urllib_fetch) -> tuple[Alerts | None
             raise ValueError(f"HTTP {status}")
         alerts = parse(body, slugs)
     except (OSError, ValueError) as err:
-        return None, f"Weather alerts left out of the post: could not read {url} ({type(err).__name__}: {str(err)[:150]})."
+        return None, f"Weather not checked: could not read {url} ({type(err).__name__}: {str(err)[:150]})."
     age = (now - alerts.generated_at).total_seconds() / 3600
     if age > float(settings.get("max_age_hours", 6)) or age < -0.5:
-        return None, (f"Weather alerts left out of the post: they are from "
-                      f"{alerts.generated_at:%d %b %H:%M}, {age:.1f} hours old.")
+        return None, f"Weather not checked: the weather site's data is {age:.0f} hours old."
     note = f"Weather alerts from {alerts.generated_at:%H:%M} IST: " + (
         ", ".join(f"{k} in {len(v)} districts" for k, v in alerts.counts.items() if v) or "none")
     if alerts.ignored:
@@ -85,15 +84,20 @@ def load(cfg: dict, now: dt.datetime, fetch=urllib_fetch) -> tuple[Alerts | None
     return alerts, note
 
 
-def post_lines(alerts: Alerts | None, cfg: dict) -> list[str]:
-    """The weather block for the post: a title, one line per alert kind, the link."""
+def post_lines(alerts: Alerts | None, cfg: dict, today: dt.date) -> list[str]:
+    """The weather message: a title, one line per alert kind, the link.
+
+    One line and the link when no district has an alert; empty when the alerts
+    could not be used, so a quiet day and an unchecked one never look the same.
+    """
     if alerts is None:
         return []
     text = cfg["text_mr"]
     settings = cfg.get("weather_alerts") or {}
     names = {d["slug"]: d["mr"] for d in cfg.get("districts") or []}
     limit = int(settings.get("max_districts", 8))
-    lines = [f"*{text['post_weather_title']}*"]
+    title = "post_weather_title" if any(alerts.counts.values()) else "post_weather_none"
+    lines = [text[title].format(date=marathi.long_date(today))]
     for kind in KINDS:
         per = alerts.counts.get(kind) or {}
         if not per:
@@ -103,8 +107,6 @@ def post_lines(alerts: Alerts | None, cfg: dict) -> list[str]:
         if len(ranked) > limit:
             shown.append(text["post_weather_more"].format(n=marathi.number(len(ranked) - limit)))
         lines.append(f"{text['post_weather_' + kind]}: {', '.join(shown)}")
-    if len(lines) == 1:
-        lines.append(text["post_weather_none"])
     if settings.get("page_url"):
         lines.append(text["post_weather_link"].format(url=settings["page_url"]))
     return lines

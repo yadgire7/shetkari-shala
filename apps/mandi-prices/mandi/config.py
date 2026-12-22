@@ -12,9 +12,8 @@ SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 TEXT_KEYS = (
     "site_title", "district_title", "other_title", "updated", "jump_mark", "all_districts",
-    "post_glossary",
-    "post_header", "post_summary", "post_no_change", "post_crop_none", "post_links",
-    "post_footer", "post_channel", "post_weather_header", "post_weather_title", "post_weather_storm",
+    "post_header", "post_none", "post_links",
+    "post_footer", "post_channel", "post_weather_title", "post_weather_storm",
     "post_weather_heavy_rain", "post_weather_rain", "post_weather_heat", "post_weather_wind",
     "post_weather_none", "post_weather_more", "post_weather_link",
 )
@@ -62,11 +61,14 @@ def validate_config(cfg) -> None:
                 problems.append(f"mandi {mandi.get('key')!r} uses undefined crop {crop!r}")
 
     sched = cfg.get("schedule") or {}
-    every = sched.get("every_hours")
-    if not isinstance(every, int) or every < 1 or 24 % every:
-        problems.append("schedule.every_hours must be a whole number that divides 24")
-    if not HHMM.match(str(sched.get("first_run_ist", ""))):
-        problems.append("schedule.first_run_ist must look like 07:00")
+    for key in ("first_run_ist", "give_up_ist"):
+        if not HHMM.match(str(sched.get(key, ""))):
+            problems.append(f"schedule.{key} must look like 07:00")
+    if str(sched.get("give_up_ist", "")) < str(sched.get("first_run_ist", "")):
+        problems.append("schedule.give_up_ist must not be before first_run_ist")
+    retry = sched.get("retry_minutes")
+    if not isinstance(retry, int) or not 1 <= retry <= 60:
+        problems.append("schedule.retry_minutes must be a whole number from 1 to 60")
 
     api = cfg.get("api") or {}
     for key in ("resource", "state_filter", "date_filter", "date_format"):
