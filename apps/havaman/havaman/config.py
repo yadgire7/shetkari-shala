@@ -15,7 +15,7 @@ TEXT_KEYS = (
     "no_alerts", "tile_rain", "tile_rain_note", "tile_humidity", "tile_wind", "tile_wind_note",
     "tile_uv", "uv_levels", "tile_sun", "unit_mm", "unit_kmh", "rain_chance_short",
     "district_alerts", "prices_link", "no_forecast", "updated", "point_note", "credit",
-    "place_credit")
+    "place_credit", "join_title", "join_text")
 SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
 

@@ -158,6 +158,10 @@ class SiteTests(unittest.TestCase):
         self.assertIn('href="https://www.openstreetmap.org/copyright"', html)
         self.assertIn('href="https://bajarbhav.shetkarishala.com/pune/"', html)
 
+    def test_every_page_invites_to_whatsapp_once(self):
+        for path in self.site.dir.rglob("index.html"):
+            self.assertEqual(path.read_text(encoding="utf-8").count('class="join"'), 1, path)
+
     def test_site_folder_not_made_by_pipeline_is_never_deleted(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "keep.txt").write_text("mine")
@@ -170,7 +174,8 @@ class SecurityTests(unittest.TestCase):
     def test_every_page_is_static_and_locked_down(self):
         site = Site(self, {"latur/ausa": forecast(TALUKAS[0])})
         allowed_links = ("https://open-meteo.com/", "https://www.openstreetmap.org/copyright",
-                         "https://bajarbhav.shetkarishala.com/")
+                         "https://bajarbhav.shetkarishala.com/",
+                         "https://whatsapp.com/channel/0029Vb9XoMeCBtxALIaPTG0G")
         for path in site.dir.rglob("index.html"):
             html = path.read_text(encoding="utf-8")
             tags = parse(path)

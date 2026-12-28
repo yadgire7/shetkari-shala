@@ -42,6 +42,7 @@ FALLBACK_EMOJI = "🌾"
 MAIN_URL = "https://www.shetkarishala.com/"
 HAVAMAN_URL = "https://havaman.shetkarishala.com/"
 YOUTUBE_URL = "https://www.youtube.com/@shetkarishalaMH"
+WHATSAPP_URL = "https://whatsapp.com/channel/0029Vb9XoMeCBtxALIaPTG0G"
 
 STYLE = """\
 @font-face { font-family: "Shala Display"; font-style: normal; font-weight: 900;
@@ -180,6 +181,15 @@ details.more[open] summary { margin-bottom: 8px; }
 .go a { display: inline-flex; align-items: center; min-height: 56px; padding: 0 20px;
   border-radius: 999px; background: var(--leaf); color: var(--cream); text-decoration: none;
   font-weight: 700; }
+
+/* Join the WhatsApp channel */
+.join { display: flex; align-items: center; gap: 14px; min-height: 64px; margin: 14px 0;
+  padding: 12px 18px; border-radius: 20px; background: var(--leaf); color: var(--cream);
+  text-decoration: none; }
+.join .ico { font-size: 26px; line-height: 1; }
+.join b { display: block; font-size: 18px; line-height: 1.35; }
+.join small { display: block; font-size: 14px; }
+.join .go-on { margin-left: auto; font-size: 22px; }
 
 /* How to read the prices: closed by default, at the very bottom */
 details.how { margin: 26px 0 8px; background: rgba(251, 244, 233, .06); border-radius: 20px; }
@@ -348,6 +358,12 @@ def _page(title: str, description: str, root: str, body_class: str, main: str, p
 """
 
 
+def _join(page: dict) -> str:
+    return (f'<a class="join" href="{WHATSAPP_URL}"><span class="ico" aria-hidden="true">💬</span>'
+            f'<span><b>{esc(page["join_title"])}</b><small>{esc(page["join_text"])}</small></span>'
+            f'<span class="go-on" aria-hidden="true">→</span></a>')
+
+
 def _how_to_read(view: View) -> str:
     items = "".join(f"<dt>{esc(term)}</dt><dd>{esc(meaning)}</dd>"
                     for term, meaning in (view.page.get("how_to_read") or {}).items())
@@ -422,6 +438,7 @@ def _district_main(name_mr: str, markets: dict[str, list], view: View, jumps: se
                      f'<p>{esc(page["none_today"])}</p><p class="sub">{esc(page["none_at_all"])}</p>'
                      f'<div class="go"><a href="../">{esc(page["see_other"])}</a>'
                      f'<a href="{HAVAMAN_URL}">{esc(page["see_weather"])}</a></div></section>')
+        parts.append(_join(page))
         return "\n".join(parts), [], set()
 
     newest = max(p.date for rows in markets.values() for p, _ in rows)
@@ -449,7 +466,9 @@ def _district_main(name_mr: str, markets: dict[str, list], view: View, jumps: se
     def market_key(m: str):
         return (-len(markets[m]), view.market(m, name_mr), m)
 
-    for market in sorted(markets, key=market_key):
+    for i, market in enumerate(sorted(markets, key=market_key)):
+        if i == 1:   # after the first market's prices: some districts list many markets
+            parts.append(_join(page))
         rows = sorted(markets[market], key=lambda r: (rank[view.crop(r[0].commodity)], r[0].commodity,
                                                        r[0].variety, r[0].grade))
         card_date = max(p.date for p, _ in rows)
@@ -459,6 +478,8 @@ def _district_main(name_mr: str, markets: dict[str, list], view: View, jumps: se
                        for p, prev in rows)
         parts.append(f'<section class="m {has}"><div class="mh"><h2>{esc(view.market(market, name_mr))}</h2>'
                      f'<p class="d">{esc(marathi.short_date(card_date))}</p></div>{body}</section>')
+    if len(markets) == 1:
+        parts.append(_join(page))
     parts.append(_how_to_read(view))
     return "\n".join(parts), order, set(crop_slugs.values())
 
@@ -526,7 +547,7 @@ def build_site(site_dir: Path, cfg: dict, names: marathi.Names,
     home = (f'<div class="hero"><h1>{esc(text["site_title"])}</h1>'
             f'<p class="lead">{esc(page["home_lead"])}</p><p class="muted">{esc(updated)}</p></div>'
             f'<h2 class="lbl">{esc(page["pick_district"])}</h2>'
-            f'<ul class="dg">{"".join(tiles)}</ul>')
+            f'<ul class="dg">{"".join(tiles)}</ul>{_join(page)}')
     (site_dir / "index.html").write_text(
         _page(text["site_title"], page["home_description"], "", "home", home, page), encoding="utf-8")
     (site_dir / "style.css").write_text(STYLE + bar_rules() + crop_rules(all_slugs), encoding="utf-8")
