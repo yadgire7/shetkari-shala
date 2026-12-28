@@ -10,6 +10,7 @@ npm ci
 npm run dev       # work on it, at http://localhost:4321
 npm run build     # check types and build into dist/
 npm run preview   # see the built page
+npm test          # check the price card can read the price pages (needs Python with PyYAML)
 ```
 
 Merging a change does not publish it. Run the "Website" workflow from the Actions
@@ -27,7 +28,7 @@ gh workflow run website.yml
 | One scene | `src/components/Act*.astro`, and its section in `src/styles/global.css` |
 | How it moves on desktop | `src/scripts/scrubbed.ts` |
 | How it moves on phones, and the reduced-motion page | `src/scripts/story.ts` |
-| Live prices and weather | `src/scripts/daily.ts` |
+| Live prices and weather | `src/scripts/daily.ts`, `src/scripts/readPrices.ts` |
 
 Keep to the numbers and links the channel supplied: no invented figures,
 testimonials or quotes.
@@ -36,7 +37,9 @@ testimonials or quotes.
 
 The cards in Act 5 read the district pages of bajarbhav.shetkarishala.com and
 havaman.shetkarishala.com in the visitor's browser. **If you change the markup of
-those pages, check `src/scripts/daily.ts`.** When a page can't be read, the card
+those pages, check `src/scripts/readPrices.ts` (prices) and `readWeather` in
+`src/scripts/daily.ts`.** `npm test` runs the price reader on pages from the real
+builder; the weather reader has no such test. When a page can't be read, the card
 shows no figures and keeps its link.
 
 ## Clips and pictures

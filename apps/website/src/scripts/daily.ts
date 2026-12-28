@@ -5,24 +5,12 @@
 // no figures and keeps its link. Page text is only ever set as text, never HTML.
 import { daily, links } from '../content';
 import { districts, type District } from '../districts';
+import { clean, NoPrices, ownText, readPrices } from './readPrices';
 
-/** Crops most districts grow, in the order we would rather show them. */
-const CROPS = ['सोयाबीन', 'कांदा', 'कापूस', 'तूर', 'हरभरा', 'गहू', 'ज्वारी', 'मका', 'तांदूळ', 'टोमॅटो'];
-const NUMBER = /^[०-९,]+$/;
 const TEMPS = /^-?[०-९]+° \/ -?[०-९]+°$/;
-
-interface Price {
-  crop: string;
-  kind: string;
-  price: string;
-  date: string;
-}
 
 /** Same digits as the rest of the page (100+, 3-4). */
 const latin = (text: string) => text.replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 0x966));
-const clean = (node: Node | null | undefined) => (node?.textContent ?? '').replace(/\s+/g, ' ').trim();
-/** An element's own text, without its badges and translations. */
-const ownText = (el: Element | null) => clean([...(el?.childNodes ?? [])].find((n) => n.nodeType === Node.TEXT_NODE && clean(n)));
 
 const pages = new Map<string, Promise<Document>>();
 function page(url: string) {
@@ -36,35 +24,6 @@ function page(url: string) {
     found.catch(() => pages.delete(url)); // choosing the district again retries
   }
   return found;
-}
-
-/** The page is fine but has no prices; the message is the site's own. */
-class NoPrices extends Error {}
-
-function readPrices(doc: Document) {
-  // One market, so the three prices belong together: the one selling the crops
-  // highest on our list.
-  let best: { market: string; rows: Price[]; score: number } | undefined;
-  for (const section of doc.querySelectorAll('main section')) {
-    const rows: Price[] = [];
-    for (const tr of section.querySelectorAll('tbody tr')) {
-      const crop = clean(tr.querySelector('.crop'));
-      if (!crop) continue; // another grade of the crop above
-      const price = clean(tr.querySelector('.num strong'));
-      const kind = clean(tr.querySelector('.kind'));
-      const date = clean(tr.querySelector('.kind')?.nextElementSibling);
-      if (NUMBER.test(price) && date) rows.push({ crop, kind, price, date });
-    }
-    const points = ({ crop }: Price) => (CROPS.includes(crop) ? 2 * CROPS.length - CROPS.indexOf(crop) : 1);
-    rows.sort((a, b) => points(b) - points(a)).splice(3);
-    const score = rows.reduce((sum, row) => sum + points(row), 0);
-    const market = clean(section.querySelector('h2'));
-    if (market && score > (best?.score ?? 0)) best = { market, rows, score };
-  }
-  if (best) return best;
-  const only = clean(doc.querySelector('main > p:only-child'));
-  if (only.startsWith('गेल्या')) throw new NoPrices(latin(only));
-  throw new Error('no prices');
 }
 
 function readWeather(doc: Document, { slug, hq }: District) {
@@ -111,7 +70,7 @@ async function show(feed: 'prices' | 'weather', district: District, still: () =>
     parts.forEach((part) => (part.hidden = false));
     fallback.hidden = true;
   } catch (error) {
-    if (still()) fallback.textContent = error instanceof NoPrices ? error.message : daily.failed;
+    if (still()) fallback.textContent = error instanceof NoPrices ? latin(error.message) : daily.failed;
   }
 }
 
@@ -126,9 +85,9 @@ export function startDaily() {
     const still = () => mine === turn;
     await Promise.all([
       show('prices', district, still, (doc, set) => {
-        const { market, rows } = readPrices(doc);
+        const { market, rows, updated } = readPrices(doc);
         set('market', market);
-        set('updated', `${clean(doc.querySelector('.updated'))}.`);
+        set('updated', `${daily.prices.updated} ${updated}.`);
         card('prices').querySelector('[data-rows]')!.replaceChildren(
           ...rows.map(({ crop, kind, price, date }) => {
             const tr = document.createElement('tr');
