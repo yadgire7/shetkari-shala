@@ -205,9 +205,10 @@ scrubs both secrets from every email and error message it writes.
 
 ## Security in the code
 
-- The pages are static HTML with one stylesheet: no JavaScript, forms,
-  trackers or outside resources, and a Content-Security-Policy that blocks
-  them. Every value from the API or config is HTML-escaped; a test feeds in
+- The pages are static HTML with one stylesheet: no JavaScript of our
+  own and no forms. Cloudflare Pages adds its Web Analytics script to count
+  visits; the Content-Security-Policy blocks every other script and outside
+  resource. Every value from the API or config is HTML-escaped; a test feeds in
   hostile market names and fails if any tag or event handler gets through.
 - The site folder is only ever cleared if the pipeline created it.
 - API requests use HTTPS only, with certificate checks, timeouts and retries.

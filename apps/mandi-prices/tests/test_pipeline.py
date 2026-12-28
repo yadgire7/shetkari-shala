@@ -403,7 +403,9 @@ class PageSecurityTests(unittest.TestCase):
             self.assertEqual(len(csp), 1, path)
             self.assertIn("default-src 'none'", csp[0])
             self.assertIn("form-action 'none'", csp[0])
-            self.assertNotIn("script-src", csp[0])
+            # Only Cloudflare Web Analytics may run or be contacted.
+            self.assertIn("script-src https://static.cloudflareinsights.com;", csp[0])
+            self.assertIn("connect-src 'self' https://cloudflareinsights.com;", csp[0])
             self.assertNotRegex(text, r'(src|href)="(https?:)?//(?!(www|havaman)\.shetkarishala\.com/|www\.youtube\.com/@shetkarishalaMH")', path)
             for tag, name, value in parse(text).attrs:
                 if tag in ("link", "img") and name in ("href", "src"):

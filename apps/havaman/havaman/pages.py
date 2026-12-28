@@ -1,9 +1,10 @@
 """The static Marathi weather site: an index, one page per district, one per taluka.
 
-Same rules as the price pages: plain HTML and one stylesheet, no JavaScript,
-no outside resources, a Content-Security-Policy that blocks them, and every
-value HTML-escaped. Inline styles are blocked too, so the 7-day temperature
-bars are drawn with CSS classes (a 20-column grid), not style attributes.
+Same rules as the price pages: plain HTML and one stylesheet, no JavaScript of
+our own, a Content-Security-Policy that blocks everything outside except
+Cloudflare Web Analytics, and every value HTML-escaped. Inline styles are
+blocked too, so the 7-day temperature bars are drawn with CSS classes (a
+20-column grid), not style attributes.
 """
 from __future__ import annotations
 
@@ -19,8 +20,12 @@ from havaman import marathi as mr
 from havaman import sky
 
 MARKER = ".havaman-site"
-CSP = ("default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; "
-       "form-action 'none'")
+# Cloudflare Pages adds its Web Analytics script to the pages when it serves them.
+# The two cloudflareinsights.com addresses let it load and report; nothing else may.
+CSP = ("default-src 'none'; style-src 'self'; img-src 'self'; "
+       "script-src https://static.cloudflareinsights.com; "
+       "connect-src 'self' https://cloudflareinsights.com; "
+       "base-uri 'none'; form-action 'none'")
 OPEN_METEO = "https://open-meteo.com/"
 OSM = "https://www.openstreetmap.org/copyright"
 BAR_STEPS = 20

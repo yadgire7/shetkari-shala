@@ -62,10 +62,11 @@ On GitHub, run the "Weather" workflow from the Actions tab (or
   credentials after checkout, and pin every action to a full commit SHA. A test
   enforces these rules. PyYAML is pinned by hash. Dependabot proposes updates.
 - Every value from the API is checked before use.
-- The pages are static HTML with one stylesheet: no JavaScript, forms, trackers
-  or outside resources, a Content-Security-Policy that blocks them, no inline
-  styles, and every value HTML-escaped. A test feeds in hostile names and fails
-  if any tag or attribute gets through.
+- The pages are static HTML with one stylesheet: no JavaScript of our
+  own, no forms, no inline styles, and every value HTML-escaped. Cloudflare Pages
+  adds its Web Analytics script to count visits; the Content-Security-Policy
+  blocks every other script and outside resource. A test feeds in hostile names
+  and fails if any tag or attribute gets through.
 
 ## Licences and credits
 

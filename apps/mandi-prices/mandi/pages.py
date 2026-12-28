@@ -4,9 +4,10 @@ Looks like the rest of शेतकरी शाळा (www and havaman): deep g
 cards, marigold for the price a farmer sells by. One market is one card, one
 crop and variety is one row, and the modal price is the biggest thing in it.
 
-Security: plain HTML and one stylesheet, no JavaScript, no forms, no outside
-resources, and a Content-Security-Policy that forbids them anyway. Every value
-that came from the API or from config passes through `esc` on its way in.
+Security: plain HTML and one stylesheet, no JavaScript of our own, no forms, and
+a Content-Security-Policy that forbids everything outside except Cloudflare Web
+Analytics. Every value that came from the API or from config passes through
+`esc` on its way in.
 The crop picker works without JavaScript: each chip links to an empty anchor
 (`#k-onion`) and the stylesheet hides other crops while that anchor is the
 `:target`. Browsers without `:has()` simply show every crop. Range bars use
@@ -27,7 +28,11 @@ from mandi.rows import Price
 MARKER = ".mandi-site"
 ASSETS = Path(__file__).resolve().parents[1] / "site_assets"
 ASSET_FILES = ("logo.webp", "favicon.png", "shala-display-900.woff2", "shala-display-OFL.txt")
+# Cloudflare Pages adds its Web Analytics script to the pages when it serves them.
+# The two cloudflareinsights.com addresses let it load and report; nothing else may.
 CSP = ("default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; "
+       "script-src https://static.cloudflareinsights.com; "
+       "connect-src 'self' https://cloudflareinsights.com; "
        "base-uri 'none'; form-action 'none'")
 BAR_STEPS = 20
 MAX_CHIPS = 7          # crop chips shown before "आणखी N पिके"
