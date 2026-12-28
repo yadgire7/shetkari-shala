@@ -23,7 +23,7 @@ PAGE_KEYS = (
     "district_description", "district_description_empty", "crumb_label", "pick_crop", "all_crops",
     "more_crops", "clear_crop", "modal_label", "per_quintal", "min", "max", "one_price", "up",
     "down", "same", "older", "any_variety", "none_today", "none_today_yet", "showing_date",
-    "none_at_all", "see_other", "see_weather", "how_title",
+    "none_at_all", "see_other", "see_weather", "join_title", "join_text", "how_title",
 )
 RESERVED_SLUGS = {"other", "style", "logo", "favicon"}
 

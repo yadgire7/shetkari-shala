@@ -265,6 +265,8 @@ page_mr:
   none_at_all: "कालचे भावही उपलब्ध नाहीत."
   see_other: "इतर जिल्हे पाहा"
   see_weather: "हवामान पाहा"
+  join_title: "रोजचे भाव WhatsApp वर मिळवा"
+  join_text: "शेतकरी शाळेच्या चॅनेलमध्ये सामील व्हा"
   # Grades in farmers' words. The official terms are under how_to_read.
   grades:
     "FAQ": "चांगली प्रत"

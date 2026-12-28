@@ -366,7 +366,8 @@ ALLOWED_ATTRS = {"lang", "charset", "name", "content", "http-equiv", "rel", "hre
                  "aria-label", "aria-hidden", "aria-current"}
 # The only outside addresses a page may link to. Pages never load anything from outside.
 OUTSIDE_LINKS = {"https://www.shetkarishala.com/", "https://havaman.shetkarishala.com/",
-                 "https://www.youtube.com/@shetkarishalaMH"}
+                 "https://www.youtube.com/@shetkarishalaMH",
+                 "https://whatsapp.com/channel/0029Vb9XoMeCBtxALIaPTG0G"}
 
 
 class PageSecurityTests(unittest.TestCase):
@@ -406,7 +407,8 @@ class PageSecurityTests(unittest.TestCase):
             # Only Cloudflare Web Analytics may run or be contacted.
             self.assertIn("script-src https://static.cloudflareinsights.com;", csp[0])
             self.assertIn("connect-src 'self' https://cloudflareinsights.com;", csp[0])
-            self.assertNotRegex(text, r'(src|href)="(https?:)?//(?!(www|havaman)\.shetkarishala\.com/|www\.youtube\.com/@shetkarishalaMH")', path)
+            self.assertNotRegex(text, r'(src|href)="(https?:)?//(?!(www|havaman)\.shetkarishala\.com/|www\.youtube\.com/@shetkarishalaMH"'
+                                      r'|whatsapp\.com/channel/0029Vb9XoMeCBtxALIaPTG0G")', path)
             for tag, name, value in parse(text).attrs:
                 if tag in ("link", "img") and name in ("href", "src"):
                     self.assertNotRegex(value, r"^(https?:)?//", path)
@@ -630,6 +632,15 @@ class LayoutTests(unittest.TestCase):
         self.assertIn("<h1>नाशिक जिल्हा</h1>", page)
         footer = page[page.index("<footer"):]
         self.assertIn('href="https://www.shetkarishala.com/"', footer)
+
+    def test_every_page_invites_to_whatsapp_once_and_below_the_first_prices(self):
+        run = Run(self)
+        run(base_records())
+        for path in (run.dir / "site").rglob("*.html"):
+            page = path.read_text(encoding="utf-8")
+            self.assertEqual(page.count('class="join"'), 1, path)
+            if 'class="mp"' in page:
+                self.assertGreater(page.index('class="join"'), page.index('class="mp"'), path)
 
     def test_titles_and_marathi_descriptions(self):
         run = Run(self)

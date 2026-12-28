@@ -26,6 +26,7 @@ CSP = ("default-src 'none'; style-src 'self'; img-src 'self'; "
        "script-src https://static.cloudflareinsights.com; "
        "connect-src 'self' https://cloudflareinsights.com; "
        "base-uri 'none'; form-action 'none'")
+WHATSAPP_URL = "https://whatsapp.com/channel/0029Vb9XoMeCBtxALIaPTG0G"
 OPEN_METEO = "https://open-meteo.com/"
 OSM = "https://www.openstreetmap.org/copyright"
 BAR_STEPS = 20
@@ -104,6 +105,12 @@ nav a { color: var(--muted); }
 .grid a { display: block; background: var(--card); border-radius: .8rem; padding: .7rem .8rem;
   text-decoration: none; min-height: 44px; }
 .grid small { display: block; color: var(--muted); }
+.join { display: flex; align-items: center; gap: .8rem; min-height: 4rem; margin: 0 0 .9rem;
+  padding: .75rem 1rem; border-radius: 1rem; background: #14512c; text-decoration: none; }
+.join .h-icon { flex: none; }
+.join .name { flex: 1; font-size: 1.1rem; font-weight: 700; line-height: 1.35; }
+.join small { display: block; font-size: .85rem; font-weight: 400; }
+.grid + .join { margin-top: .9rem; }
 footer { color: var(--muted); font-size: .85rem; padding: 1rem 0 2rem; }
 footer p { margin: .3rem 0; }
 footer a { color: var(--muted); }
@@ -134,6 +141,12 @@ def _page(title: str, body_class: str, depth: int, body: str, text: dict, update
         "</footer>\n</div>\n</body>\n</html>\n")
 
 
+def _join(text: dict) -> str:
+    return (f"<a class=\"join\" href=\"{WHATSAPP_URL}\"><span class=\"h-icon\">💬</span>"
+            f"<span class=\"name\">{esc(text['join_title'])}<small>{esc(text['join_text'])}</small></span>"
+            "<span>→</span></a>")
+
+
 def _hour(forecast: dict, i: int) -> dict:
     return {k: v[i] for k, v in forecast["hourly"].items()}
 
@@ -156,7 +169,7 @@ def _taluka_body(t, district: dict, forecast: dict | None, found: list, now: dt.
               f"{esc(text['prices_link'].format(district=district['mr']))}</a></p>")
     if not forecast:
         return (f"{nav}\n<header class=\"hero\">{head}</header>\n<section class=\"card\"><p>"
-                f"{esc(text['no_forecast'])}</p></section>\n{prices}", "sky-cloudy")
+                f"{esc(text['no_forecast'])}</p></section>\n{_join(text)}\n{prices}", "sky-cloudy")
 
     h, d = forecast["hourly"], forecast["daily"]
     start = alert_rules.now_index(h, now)
@@ -231,7 +244,7 @@ def _taluka_body(t, district: dict, forecast: dict | None, found: list, now: dt.
              + tile(text["tile_sun"], mr.clock(sunrise, parts) if sunrise else "–",
                     mr.clock(sunset, parts) if sunset else "")
              + "</div>")
-    body = "\n".join([nav, hero, warn, strip, week, tiles, prices])
+    body = "\n".join([nav, hero, warn, strip, week, _join(text), tiles, prices])
     return body, sky.background(cur["weather_code"], cur["is_day"])
 
 
@@ -290,7 +303,7 @@ def build_site(site_dir: Path, cfg: dict, talukas: list, result) -> dict:
                 f"<header class=\"hero\"><h1>{esc(d['mr'])} {esc(text['district_suffix'])}</h1>\n"
                 f"<p class=\"sub\">{esc(text['talukas_count'].format(n=mr.digits(len(mine))))}</p></header>\n"
                 f"<section class=\"card alerts{'' if warned else ' none'}\">{summary}</section>\n"
-                f"<section class=\"card\"><ul class=\"list\">\n{rows}</ul></section>\n"
+                f"<section class=\"card\"><ul class=\"list\">\n{rows}</ul></section>\n{_join(text)}\n"
                 f"<p><a href=\"{esc(cfg['site']['prices_url'].rstrip('/'))}/{esc(slug)}/\">"
                 f"{esc(text['prices_link'].format(district=d['mr']))}</a></p>")
         (site_dir / slug).mkdir(exist_ok=True)
@@ -303,7 +316,7 @@ def build_site(site_dir: Path, cfg: dict, talukas: list, result) -> dict:
 
     body = (f"<header class=\"hero\"><h1>{esc(text['site_title'])}</h1>\n"
             f"<p class=\"sub\">{esc(text['site_intro'])}</p></header>\n"
-            f"<ul class=\"grid\">\n{''.join(index_items)}</ul>")
+            f"<ul class=\"grid\">\n{''.join(index_items)}</ul>\n{_join(text)}")
     (site_dir / "index.html").write_text(_page(text["site_title"], "sky-clear", 0, body, text, updated),
                                          encoding="utf-8")
     pages += 1
