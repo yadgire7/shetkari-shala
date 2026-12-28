@@ -44,9 +44,9 @@ export const question = {
 export const sprout = {
   label: 'उत्तरं मराठीत',
   headline: ['उत्तरं आता मराठीत,', 'तुमच्या भाषेत.'],
-  // Confirmed by the channel owner on 18 Dec 2026. Update 94 as videos are added.
+  // Confirmed by the channel owner on 27 Dec 2026. Update 100 as videos are added.
   stats: [
-    { before: '', value: 94, after: '+', label: 'व्हिडिओ' },
+    { before: '', value: 100, after: '+', label: 'व्हिडिओ' },
     { before: 'रोज ', value: 1, after: '', label: 'नवीन धडा' },
     { before: '', value: 10, after: '', label: 'विषय-याद्या' },
   ],
