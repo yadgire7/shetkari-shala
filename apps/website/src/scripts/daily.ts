@@ -18,7 +18,7 @@ interface Price {
   date: string;
 }
 
-/** Same digits as the rest of the page (94+, 3-4). */
+/** Same digits as the rest of the page (100+, 3-4). */
 const latin = (text: string) => text.replace(/[०-९]/g, (digit) => String(digit.charCodeAt(0) - 0x966));
 const clean = (node: Node | null | undefined) => (node?.textContent ?? '').replace(/\s+/g, ' ').trim();
 /** An element's own text, without its badges and translations. */
