@@ -150,6 +150,7 @@ export const footer = {
     { text: 'Facebook', href: links.facebook },
     { text: 'बाजारभाव', href: links.prices },
     { text: 'हवामान', href: links.weather },
+    { text: 'गोपनीयता', href: '/privacy' },
   ],
   disclaimer: 'माहितीसाठी स्थानिक कृषी केंद्राचा सल्ला घ्या.',
 } as const;
@@ -157,4 +158,74 @@ export const footer = {
 export const missing = {
   title: 'हे पान सापडले नाही',
   home: 'मुख्य पानावर जा',
+} as const;
+
+// Meta and Google ask for this page's address before our posting tool may be
+// published. Change it whenever the sites or the tool start using more data.
+export const privacy = {
+  title: 'गोपनीयता धोरण | Privacy policy',
+  home: missing.home,
+  parts: [
+    {
+      lang: 'mr',
+      heading: 'गोपनीयता धोरण',
+      updated: 'शेवटचा बदल: 30 डिसेंबर 2026',
+      sections: [
+        {
+          heading: 'थोडक्यात',
+          text: 'हे धोरण shetkarishala.com, बाजारभाव व हवामान ही पाने आणि आमचे व्हिडिओ पोस्ट करणारे साधन यांच्यासाठी आहे. आम्ही तुमचे नाव, फोन नंबर किंवा ईमेल मागत नाही. तुमची माहिती आम्ही विकत नाही.',
+        },
+        {
+          heading: 'आमची वेबसाइट',
+          text: 'या पानांवर खाते किंवा फॉर्म नाही. पाने Cloudflare वरून दाखवली जातात. पान पाठवण्यासाठी आणि सुरक्षेसाठी Cloudflare तुमचा IP पत्ता आणि ब्राउझरची माहिती वापरते. किती लोकांनी पान पाहिले हे मोजण्यासाठी आम्ही Cloudflare Web Analytics वापरतो. त्यासाठी कुकीज वापरल्या जात नाहीत.',
+        },
+        {
+          heading: 'व्हिडिओ पोस्ट करणारे साधन',
+          text: 'हे साधन फक्त शेतकरी शाळा वापरते. ते आमच्या Google Drive मधील आमचे व्हिडिओ घेते आणि आमच्याच Facebook पेजवर व YouTube चॅनेलवर पोस्ट करते. ते आमचे पेज, चॅनेल आणि आमच्या पोस्टची स्थिती वाचते. प्रेक्षकांची वैयक्तिक माहिती ते गोळा करत नाही, साठवत नाही किंवा कोणाला देत नाही.',
+        },
+        {
+          heading: 'इतर सेवा',
+          text: 'YouTube, Facebook आणि WhatsApp वर गेल्यावर त्या सेवांचे स्वतःचे गोपनीयता धोरण लागू होते.',
+        },
+        {
+          heading: 'प्रश्न किंवा माहिती काढून टाकणे',
+          text: 'तुमच्याबद्दलची माहिती काढून टाकण्यासाठी किंवा काही विचारण्यासाठी आमच्या Facebook पेजवर लिहा.',
+        },
+      ],
+    },
+    {
+      lang: 'en',
+      heading: 'Privacy policy',
+      updated: 'Last updated: 30 December 2026',
+      sections: [
+        {
+          heading: 'In short',
+          text: 'This policy covers shetkarishala.com, its market price and weather pages, and the tool that posts our videos. We do not ask for your name, phone number or email, and we do not sell your information.',
+        },
+        {
+          heading: 'Our website',
+          text: 'These pages have no accounts and no forms. They are served by Cloudflare, which uses your IP address and browser details to deliver the pages and keep them secure. We use Cloudflare Web Analytics to count visits. It does not use cookies.',
+        },
+        {
+          heading: 'Our video posting tool',
+          text: 'Only Shetkari Shala uses this tool. It takes our own videos from our Google Drive and posts them to our own Facebook page and YouTube channel, using the Meta and YouTube APIs. It reads details of our page and channel and the status of our own posts. It does not collect, store or share personal information about viewers.',
+        },
+        {
+          heading: 'Other services',
+          text: 'When you visit YouTube, Facebook or WhatsApp, their own privacy policies apply.',
+        },
+        {
+          heading: 'Questions and deletion requests',
+          text: 'To ask a question, or to ask us to delete information about you, write to us on our Facebook page.',
+        },
+      ],
+    },
+  ],
+  links: [
+    { text: 'Facebook: शेतकरी शाळा', href: links.facebook },
+    { text: 'Cloudflare privacy policy', href: 'https://www.cloudflare.com/privacypolicy/' },
+    { text: 'Google privacy policy', href: 'https://policies.google.com/privacy' },
+    { text: 'YouTube terms of service', href: 'https://www.youtube.com/t/terms' },
+    { text: 'Meta privacy policy', href: 'https://www.facebook.com/privacy/policy/' },
+  ],
 } as const;

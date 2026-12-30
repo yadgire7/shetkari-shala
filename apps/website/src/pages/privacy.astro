@@ -1,0 +1,40 @@
+---
+import { privacy } from '../content';
+import Base from '../layouts/Base.astro';
+---
+
+<Base title={privacy.title}>
+  <main class="min-h-svh bg-cream text-ink">
+    <div class="mx-auto flex max-w-3xl flex-col gap-12 px-5 py-12 sm:px-10">
+      <a href="/" class="flex min-h-12 items-center gap-4 self-start text-lg underline underline-offset-8">
+        <img src="/logo.webp" width="64" height="64" alt="" class="size-16 rounded-full" />
+        {privacy.home}
+      </a>
+      {
+        privacy.parts.map(({ lang, heading, updated, sections }) => (
+          <article lang={lang} class="flex flex-col gap-6">
+            <header>
+              <h1 class="text-4xl">{heading}</h1>
+              <p class="mt-2">{updated}</p>
+            </header>
+            {sections.map((section) => (
+              <section>
+                <h2 class="text-2xl">{section.heading}</h2>
+                <p class="mt-2 text-lg leading-relaxed">{section.text}</p>
+              </section>
+            ))}
+          </article>
+        ))
+      }
+      <ul class="border-t border-ink/25 pt-6 text-lg">
+        {
+          privacy.links.map(({ text, href }) => (
+            <li>
+              <a href={href} class="inline-flex min-h-12 items-center underline underline-offset-8">{text}</a>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </main>
+</Base>
