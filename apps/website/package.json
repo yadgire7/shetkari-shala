@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@fontsource/hind": "5.3.1",
-    "@fontsource/noto-sans-devanagari": "5.3.2",
+    "@fontsource/noto-sans-devanagari": "6.0.0",
     "@tailwindcss/vite": "4.3.5",
     "astro": "7.5.2",
     "gsap": "3.15.1",
